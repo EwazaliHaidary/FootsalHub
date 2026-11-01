@@ -1,5 +1,22 @@
-# Runtime dependencies shared by every environment.
+
+# Django and REST API
 Django>=6.0,<6.2
 djangorestframework>=3.15,<4.0
+
+# PostgreSQL
 psycopg[binary]>=3.2,<4.0
+
+# Environment variables
 python-dotenv>=1.0,<2.0
+
+# CORS
+django-cors-headers>=4.9,<5.0
+
+# Filtering
+django-filter>=25.0,<26.0
+
+# Image processing
+Pillow>=11.0,<13.0
+
+# Phone number field
+django-phonenumber-field[phonenumbers]>=8.0,<9.0
