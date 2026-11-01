@@ -1,0 +1,1 @@
+"""FutsalHub Django project package."""
