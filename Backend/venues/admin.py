@@ -1,6 +1,5 @@
 from django.contrib import admin
-from .models import Venue, VenueMembership, Court
-
+from .models import Venue, VenueMembership, Court, CourtSchedule,CourtScheduleException
 
 @admin.register(Venue)
 class VenueAdmin(admin.ModelAdmin):
@@ -46,10 +45,63 @@ class CourtAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "venue",
+        "default_booking_duration",
         "is_active",
         "created_at",
     )
 
     list_filter = ("is_active", "venue")
-
     search_fields = ("name", "venue__name")
+
+
+@admin.register(CourtSchedule)
+class CourtScheduleAdmin(admin.ModelAdmin):
+    list_display = (
+        "court",
+        "weekday",
+        "opening_time",
+        "closing_time",
+        "is_closed",
+    )
+    list_filter = (
+        "weekday",
+        "is_closed",
+        "court",
+    )
+
+    search_fields = (
+        "court__name",
+        "court__venue__name",
+    )
+
+    ordering = ("court", "weekday")
+
+
+
+    # 
+
+@admin.register(CourtScheduleException)
+class CourtScheduleExceptionAdmin(admin.ModelAdmin):
+
+    list_display = (
+        "court",
+        "date",
+        "opening_time",
+        "closing_time",
+        "is_closed",
+        "reason",
+    )
+
+    list_filter = (
+        "date",
+        "is_closed",
+        "court",
+    )
+
+    search_fields = (
+        "court__name",
+        "court__venue__name",
+        "reason",
+    )
+
+    ordering = ("date",)
