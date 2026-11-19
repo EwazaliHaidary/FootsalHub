@@ -1,6 +1,7 @@
 """Settings shared by every FutsalHub environment."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -44,9 +45,11 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "corsheaders",
     "django.contrib.postgres",
     'accounts',
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     'venues',
     'bookings',
 ]
@@ -54,6 +57,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -111,9 +115,52 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "accounts.authentication.CookieJWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.AllowAny",
+    ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         "rest_framework.renderers.BrowsableAPIRenderer",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "login": env("AUTH_LOGIN_RATE", "5/minute"),
+        "registration": env("AUTH_REGISTRATION_RATE", "3/hour"),
+        "token_refresh": env("AUTH_TOKEN_REFRESH_RATE", "10/minute"),
+    },
+    "EXCEPTION_HANDLER": "config.api.api_exception_handler",
 }
 AUTH_USER_MODEL = "accounts.User"
+
+CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+
+# Local memory is sufficient for single-process development. Production requires
+# a shared cache so rate limits and temporary login locks work across workers.
+CACHES = {
+    "default": {
+        "BACKEND": env("DJANGO_CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"),
+        "LOCATION": env("DJANGO_CACHE_LOCATION", "futsalhub-development"),
+        "TIMEOUT": int(env("DJANGO_CACHE_TIMEOUT", "300")),
+    }
+}
+
+AUTH_LOGIN_MAX_FAILURES = int(env("AUTH_LOGIN_MAX_FAILURES", "5"))
+AUTH_LOGIN_FAILURE_WINDOW_SECONDS = int(env("AUTH_LOGIN_FAILURE_WINDOW_SECONDS", "900"))
+AUTH_LOGIN_LOCKOUT_SECONDS = int(env("AUTH_LOGIN_LOCKOUT_SECONDS", "900"))
+
+JWT_ACCESS_COOKIE_NAME = env("JWT_ACCESS_COOKIE_NAME", "futsalhub_access")
+JWT_REFRESH_COOKIE_NAME = env("JWT_REFRESH_COOKIE_NAME", "futsalhub_refresh")
+JWT_COOKIE_SAMESITE = env("JWT_COOKIE_SAMESITE", "Lax")
+JWT_COOKIE_SECURE = env_bool("JWT_COOKIE_SECURE", False)
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(env("JWT_ACCESS_TOKEN_MINUTES", "10"))),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(env("JWT_REFRESH_TOKEN_DAYS", "7"))),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}

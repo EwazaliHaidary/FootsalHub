@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+import { AuthProvider } from "./context/AuthContext.jsx";
 import DashboardLayout from "./layouts/DashboardLayout";
 import PublicLayout from "./layouts/PublicLayout";
 import AdminOverview from "./pages/admin/AdminOverview";
@@ -12,7 +14,7 @@ import VenueDetailsPage from "./pages/public/VenueDetailsPage";
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 60_000 } } });
 
 export default function App() {
-  return <QueryClientProvider client={queryClient}><BrowserRouter><Routes>
+  return <QueryClientProvider client={queryClient}><AuthProvider><BrowserRouter><Routes>
     <Route element={<PublicLayout />}>
       <Route index element={<HomePage />} />
       <Route path="venues" element={<ExploreVenuesPage />} />
@@ -24,14 +26,16 @@ export default function App() {
     </Route>
     <Route path="login" element={<AuthPage />} />
     <Route path="register" element={<AuthPage mode="register" />} />
-    <Route path="manager" element={<DashboardLayout />}>
-      <Route index element={<ManagerOverview />} />
-      <Route path="venue" element={<VenueManagementPage />} />
-      <Route path="courts" element={<CourtsPage />} />
-      <Route path="schedules" element={<SchedulesPage />} />
-      <Route path="bookings" element={<ManagerBookingsPage />} />
+    <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
+      <Route path="manager" element={<DashboardLayout />}>
+        <Route index element={<ManagerOverview />} />
+        <Route path="venue" element={<VenueManagementPage />} />
+        <Route path="courts" element={<CourtsPage />} />
+        <Route path="schedules" element={<SchedulesPage />} />
+        <Route path="bookings" element={<ManagerBookingsPage />} />
+      </Route>
     </Route>
-    <Route path="admin" element={<DashboardLayout area="admin" />}><Route index element={<AdminOverview />} /></Route>
+    <Route element={<ProtectedRoute staffOnly />}><Route path="admin" element={<DashboardLayout area="admin" />}><Route index element={<AdminOverview />} /></Route></Route>
     <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes></BrowserRouter></QueryClientProvider>;
+  </Routes></BrowserRouter></AuthProvider></QueryClientProvider>;
 }

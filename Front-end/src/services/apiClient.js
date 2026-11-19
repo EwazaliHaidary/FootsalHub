@@ -1,7 +1,38 @@
 import axios from "axios";
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api",
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8001/api",
   timeout: 10000,
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
+
+const csrfToken = () => document.cookie.split("; ").find((entry) => entry.startsWith("csrftoken="))?.split("=")[1];
+
+apiClient.interceptors.request.use((config) => {
+  if (!["get", "head", "options"].includes(config.method?.toLowerCase())) {
+    const token = csrfToken();
+    if (token) config.headers["X-CSRFToken"] = decodeURIComponent(token);
+  }
+  return config;
+});
+
+let refreshRequest;
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const request = error.config;
+    const isAuthEndpoint = ["/auth/login/", "/auth/register/", "/auth/token/refresh/", "/auth/logout/", "/auth/me/"].some((path) => request?.url?.includes(path));
+    if (error.response?.status !== 401 || request?._retry || isAuthEndpoint) return Promise.reject(error);
+
+    request._retry = true;
+    try {
+      refreshRequest ??= apiClient.post("/auth/token/refresh/").finally(() => { refreshRequest = undefined; });
+      await refreshRequest;
+      return apiClient(request);
+    } catch (refreshError) {
+      return Promise.reject(refreshError);
+    }
+  },
+);
