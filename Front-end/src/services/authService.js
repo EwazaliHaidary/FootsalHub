@@ -9,4 +9,8 @@ export const authService = {
   me: () => apiClient.get("/auth/me/").then(unwrapUser),
   refresh: () => apiClient.post("/auth/token/refresh/").then(unwrapUser),
   logout: () => apiClient.post("/auth/logout/"),
+  profile: () => apiClient.get("/auth/profile/").then((response) => response.data.profile),
+  updateProfile: (payload) =>
+    apiClient.patch("/auth/profile/", payload).then((response) => response.data.profile),
+  changePassword: (payload) => apiClient.post("/auth/password/", payload),
 };

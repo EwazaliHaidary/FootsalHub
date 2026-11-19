@@ -7,18 +7,29 @@ export function AuthProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    authService.csrf().then(() => authService.me()).then(setUser).catch(() => setUser(null)).finally(() => setIsLoading(false));
+    authService
+      .csrf()
+      .then(() => authService.me())
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setIsLoading(false));
   }, []);
 
-  const value = useMemo(() => ({
-    user,
-    isLoading,
-    setAuthenticatedUser: setUser,
-    logout: async () => {
-      try { await authService.logout(); } finally { setUser(null); }
-    },
-  }), [user, isLoading]);
+  const value = useMemo(
+    () => ({
+      user,
+      isLoading,
+      setAuthenticatedUser: setUser,
+      logout: async () => {
+        try {
+          await authService.logout();
+        } finally {
+          setUser(null);
+        }
+      },
+    }),
+    [user, isLoading],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-

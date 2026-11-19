@@ -1,51 +1,199 @@
+"""Serializers for public discovery and tenant-scoped venue management."""
+
+from django.contrib.auth import get_user_model
+from django.db.models import Q
 from rest_framework import serializers
-from rest_framework.validators import ValidationError
+
 from .models import (
-    Venue, VenueMembership,  Court
+    Court,
+    CourtSchedule,
+    CourtScheduleException,
+    Venue,
+    VenueMembership,
 )
-import re
-from django.utils import timezone
-from datetime import timedelta
 
-# Venues Serializer 
-class VenueSerializer(serializers.ModelSerializer):
-    # اعتبار سنجی شماره تماس
-    def validate_phone_number(self, value):
-        if not value:
-            raise ValidationError("شماره تماس حتمی میباشد.")
-        return value
-    # اعتبار سنجی ایمیل
-    def validate_email(self, value):
-        pattern = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-        if not re.match(pattern, value):
-            raise ValidationError("ایمیل وارد شده معتبر نمیباشد.")
-        return  value 
-    
-# اعتبار سنجی تصویر
-    def validate_image(self, value):
-        if value:
-           if value.size > 2 * 1024 * 1024:
-               raise ValidationError("حجم تصویر نباید بیشتر از ۲ مگابایت باشد.")
-               if not value.name.lower().endswith(('.jpg', '.jpeg', '.png')):
-                   raise ValidationError("فرمت تصویر باید jpg، jpeg یا png باشد.")  
-        return value
 
-    days_ago  = serializers.SerializerMethodField(read_only=True)
+class CourtScheduleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourtSchedule
+        fields = ("id", "weekday", "opening_time", "closing_time", "is_closed")
+        read_only_fields = ("id",)
+
+    def validate(self, attrs):
+        values = {
+            "opening_time": getattr(self.instance, "opening_time", None),
+            "closing_time": getattr(self.instance, "closing_time", None),
+            "is_closed": getattr(self.instance, "is_closed", False),
+        }
+        values.update(attrs)
+        CourtSchedule(**values).clean()
+        return attrs
+
+
+class CourtScheduleExceptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CourtScheduleException
+        fields = (
+            "id",
+            "date",
+            "opening_time",
+            "closing_time",
+            "is_closed",
+            "reason",
+        )
+        read_only_fields = ("id",)
+
+    def validate(self, attrs):
+        values = {
+            "opening_time": getattr(self.instance, "opening_time", None),
+            "closing_time": getattr(self.instance, "closing_time", None),
+            "is_closed": getattr(self.instance, "is_closed", False),
+        }
+        values.update(attrs)
+        CourtScheduleException(**values).clean()
+        return attrs
+
+
+class CourtSerializer(serializers.ModelSerializer):
+    schedules = CourtScheduleSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Court
+        fields = (
+            "id",
+            "venue",
+            "name",
+            "description",
+            "is_active",
+            "default_booking_duration",
+            "schedules",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "venue",
+            "schedules",
+            "created_at",
+            "updated_at",
+        )
+
+
+class PublicVenueSerializer(serializers.ModelSerializer):
+    courts = CourtSerializer(many=True, read_only=True)
+    image_url = serializers.SerializerMethodField()
+
     class Meta:
         model = Venue
-        fields = "__all__"
-        read_only_fields = ("id", "created_at", "updated_at")
+        fields = (
+            "id",
+            "name",
+            "slug",
+            "description",
+            "phone_number",
+            "email",
+            "address",
+            "city",
+            "latitude",
+            "longitude",
+            "image_url",
+            "is_active",
+            "courts",
+        )
 
-    def get_days_ago(self, obj):
-        now = timezone.now()
-        created_at = obj.created_at
-        days_ago = (now - created_at).days
-        return days_ago
+    def get_image_url(self, obj):
+        if not obj.image:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.image.url) if request else obj.image.url
 
 
-# Venue Membership Serializer 
-class MembershipSerializer(serializers.ModelSerializer):
+class VenueSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Venue
+        fields = (
+            "id",
+            "name",
+            "slug",
+            "description",
+            "phone_number",
+            "email",
+            "address",
+            "city",
+            "latitude",
+            "longitude",
+            "image",
+            "image_url",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at", "image_url")
+
+    def validate_image(self, value):
+        if value.size > 2 * 1024 * 1024:
+            raise serializers.ValidationError("Image must be 2 MB or smaller.")
+        content_type = getattr(value, "content_type", "")
+        if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise serializers.ValidationError("Upload a JPEG, PNG, or WebP image.")
+        return value
+
+    def get_image_url(self, obj):
+        if not obj.image:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.image.url) if request else obj.image.url
+
+
+class VenueMembershipSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    user_id = serializers.IntegerField(source="user.id", read_only=True)
+
     class Meta:
         model = VenueMembership
-        fields = "__all__"
-        read_only_fields = ("id", "created_at", "updated_at")
+        fields = (
+            "id",
+            "venue",
+            "user_id",
+            "username",
+            "email",
+            "role",
+            "is_active",
+            "created_at",
+        )
+        read_only_fields = (
+            "id",
+            "venue",
+            "user_id",
+            "username",
+            "email",
+            "created_at",
+        )
+
+
+class VenueMembershipCreateSerializer(serializers.Serializer):
+    """Resolve an existing account without exposing user search endpoints."""
+
+    user_identifier = serializers.CharField(max_length=254, trim_whitespace=True)
+    role = serializers.ChoiceField(choices=VenueMembership.Role.choices)
+
+    def validate_user_identifier(self, value):
+        user_model = get_user_model()
+        user = user_model.objects.filter(
+            Q(username__iexact=value) | Q(email__iexact=value),
+            is_active=True,
+        ).first()
+        if not user:
+            raise serializers.ValidationError(
+                "No active account matches this username or email."
+            )
+        return user
+
+
+class VenueMembershipUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VenueMembership
+        fields = ("role", "is_active")

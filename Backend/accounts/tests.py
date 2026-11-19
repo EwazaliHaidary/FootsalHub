@@ -123,3 +123,65 @@ class AuthenticationAPITests(TestCase):
         self.assertEqual(logout.status_code, status.HTTP_204_NO_CONTENT)
         with self.assertRaises(TokenError):
             RefreshToken(refresh_token).check_blacklist()
+
+    def test_profile_can_be_updated_and_password_change_invalidates_session(self):
+        self.register()
+        headers = self.csrf_headers()
+        refresh_token = self.client.cookies[settings.JWT_REFRESH_COOKIE_NAME].value
+
+        profile = self.client.patch(
+            "/api/auth/profile/",
+            {"email": "updated@example.com", "phone_number": "+93700000001"},
+            format="json",
+            **headers,
+        )
+        password_change = self.client.post(
+            "/api/auth/password/",
+            {
+                "current_password": self.payload["password"],
+                "new_password": "Another-secure-passphrase-2026!",
+            },
+            format="json",
+            **headers,
+        )
+
+        self.assertEqual(profile.status_code, status.HTTP_200_OK)
+        self.assertEqual(profile.data["profile"]["email"], "updated@example.com")
+        self.assertEqual(password_change.status_code, status.HTTP_204_NO_CONTENT)
+        with self.assertRaises(TokenError):
+            RefreshToken(refresh_token).check_blacklist()
+        self.assertEqual(self.client.get(self.me_url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class PlatformAdministrationAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.superuser = User.objects.create_superuser(
+            username="platform-admin",
+            email="admin@example.com",
+            password="secure-password-123",
+        )
+        self.customer = User.objects.create_user(
+            username="customer",
+            email="customer@example.com",
+            password="secure-password-123",
+        )
+
+    def test_platform_endpoints_require_a_superuser(self):
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.get("/api/platform/overview/")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_superuser_can_view_safe_platform_summary_and_user_list(self):
+        self.client.force_authenticate(self.superuser)
+
+        overview = self.client.get("/api/platform/overview/")
+        users = self.client.get("/api/platform/users/?search=customer")
+
+        self.assertEqual(overview.status_code, status.HTTP_200_OK)
+        self.assertEqual(overview.data["metrics"]["users"], 2)
+        self.assertEqual(users.status_code, status.HTTP_200_OK)
+        self.assertEqual(users.data["results"][0]["username"], "customer")
+        self.assertNotIn("password", users.data["results"][0])

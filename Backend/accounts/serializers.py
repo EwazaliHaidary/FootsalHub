@@ -9,10 +9,34 @@ from .models import User
 
 
 class AuthenticatedUserSerializer(serializers.ModelSerializer):
+    can_manage_venues = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ("id", "username", "email", "role", "is_staff")
+        fields = (
+            "id",
+            "username",
+            "email",
+            "role",
+            "is_staff",
+            "is_superuser",
+            "can_manage_venues",
+        )
         read_only_fields = fields
+
+    def get_can_manage_venues(self, user):
+        if user.is_staff or user.is_superuser:
+            return True
+
+        from venues.models import VenueMembership
+
+        return user.venue_memberships.filter(
+            is_active=True,
+            role__in=(
+                VenueMembership.Role.OWNER,
+                VenueMembership.Role.MANAGER,
+            ),
+        ).exists()
 
 
 class RegistrationSerializer(serializers.Serializer):
@@ -44,3 +68,48 @@ class RegistrationSerializer(serializers.Serializer):
 class LoginSerializer(serializers.Serializer):
     identifier = serializers.CharField(max_length=254, trim_whitespace=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False, style={"input_type": "password"})
+
+
+class ProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("id", "username", "email", "phone_number")
+        read_only_fields = ("id", "username")
+
+    def validate_email(self, value):
+        value = value.lower()
+        if User.objects.exclude(pk=self.instance.pk).filter(email__iexact=value).exists():
+            raise serializers.ValidationError("This email address is already in use.")
+        return value
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value):
+        password_validation.validate_password(value, self.context["request"].user)
+        return value
+
+
+class PlatformUserSerializer(serializers.ModelSerializer):
+    """Deliberately excludes passwords and private profile fields."""
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "username",
+            "email",
+            "role",
+            "is_active",
+            "is_staff",
+            "is_superuser",
+            "date_joined",
+        )
+        read_only_fields = fields

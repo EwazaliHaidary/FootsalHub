@@ -9,11 +9,13 @@ from rest_framework import exceptions, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .authentication import enforce_csrf
 from .models import User
-from .serializers import AuthenticatedUserSerializer, LoginSerializer, RegistrationSerializer
+from .serializers import (AuthenticatedUserSerializer, LoginSerializer, PasswordChangeSerializer,
+                          ProfileSerializer, RegistrationSerializer)
 from .throttles import LoginRateThrottle, RegistrationRateThrottle, TokenRefreshRateThrottle
 
 
@@ -162,3 +164,33 @@ class UserMeView(APIView):
 
     def get(self, request):
         return Response({"user": AuthenticatedUserSerializer(request.user).data})
+
+
+class ProfileView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response({"profile": ProfileSerializer(request.user).data})
+
+    def patch(self, request):
+        serializer = ProfileSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({"profile": serializer.data})
+
+
+class PasswordChangeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data["new_password"])
+        request.user.save(update_fields=["password"])
+
+        for token in OutstandingToken.objects.filter(user=request.user):
+            BlacklistedToken.objects.get_or_create(token=token)
+
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        _clear_auth_cookies(response)
+        return response

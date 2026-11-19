@@ -1,41 +1,138 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import DashboardLayout from "./layouts/DashboardLayout";
 import PublicLayout from "./layouts/PublicLayout";
-import AdminOverview from "./pages/admin/AdminOverview";
-import AuthPage from "./pages/auth/AuthPage";
-import BookingPage from "./pages/customer/BookingPage";
-import { ManagerBookingsPage, CourtsPage, ManagerOverview, SchedulesPage, VenueManagementPage } from "./pages/manager/ManagerPages";
-import { ExploreVenuesPage, HomePage, InfoPage } from "./pages/public/PublicPages";
-import VenueDetailsPage from "./pages/public/VenueDetailsPage";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 60_000 } } });
+const lazyNamed = (loader, name) =>
+  lazy(async () => {
+    const module = await loader();
+    return { default: module[name] };
+  });
+
+const AdminOverview = lazy(() => import("./pages/admin/AdminOverview"));
+const AuthPage = lazy(() => import("./pages/auth/AuthPage"));
+const BookingPage = lazy(() => import("./pages/customer/BookingPage"));
+const BookingDetailsPage = lazyNamed(
+  () => import("./pages/customer/CustomerPages"),
+  "BookingDetailsPage",
+);
+const CustomerDashboard = lazyNamed(
+  () => import("./pages/customer/CustomerPages"),
+  "CustomerDashboard",
+);
+const MyBookingsPage = lazyNamed(
+  () => import("./pages/customer/CustomerPages"),
+  "MyBookingsPage",
+);
+const ProfileSettingsPage = lazyNamed(
+  () => import("./pages/customer/CustomerPages"),
+  "ProfileSettingsPage",
+);
+const CourtsPage = lazyNamed(
+  () => import("./pages/manager/ManagerPages"),
+  "CourtsPage",
+);
+const ManagerBookingsPage = lazyNamed(
+  () => import("./pages/manager/ManagerPages"),
+  "ManagerBookingsPage",
+);
+const ManagerOverview = lazyNamed(
+  () => import("./pages/manager/ManagerPages"),
+  "ManagerOverview",
+);
+const SchedulesPage = lazyNamed(
+  () => import("./pages/manager/ManagerPages"),
+  "SchedulesPage",
+);
+const VenueManagementPage = lazyNamed(
+  () => import("./pages/manager/ManagerPages"),
+  "VenueManagementPage",
+);
+const ExploreVenuesPage = lazyNamed(
+  () => import("./pages/public/PublicPages"),
+  "ExploreVenuesPage",
+);
+const HomePage = lazyNamed(
+  () => import("./pages/public/PublicPages"),
+  "HomePage",
+);
+const InfoPage = lazyNamed(
+  () => import("./pages/public/PublicPages"),
+  "InfoPage",
+);
+const VenueDetailsPage = lazy(() => import("./pages/public/VenueDetailsPage"));
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 60_000,
+    },
+  },
+});
 
 export default function App() {
-  return <QueryClientProvider client={queryClient}><AuthProvider><BrowserRouter><Routes>
-    <Route element={<PublicLayout />}>
-      <Route index element={<HomePage />} />
-      <Route path="venues" element={<ExploreVenuesPage />} />
-      <Route path="venues/:slug" element={<VenueDetailsPage />} />
-      <Route path="book/:slug" element={<BookingPage />} />
-      <Route path="how-it-works" element={<InfoPage type="how-it-works" />} />
-      <Route path="about" element={<InfoPage type="about" />} />
-      <Route path="contact" element={<InfoPage type="contact" />} />
-    </Route>
-    <Route path="login" element={<AuthPage />} />
-    <Route path="register" element={<AuthPage mode="register" />} />
-    <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
-      <Route path="manager" element={<DashboardLayout />}>
-        <Route index element={<ManagerOverview />} />
-        <Route path="venue" element={<VenueManagementPage />} />
-        <Route path="courts" element={<CourtsPage />} />
-        <Route path="schedules" element={<SchedulesPage />} />
-        <Route path="bookings" element={<ManagerBookingsPage />} />
-      </Route>
-    </Route>
-    <Route element={<ProtectedRoute staffOnly />}><Route path="admin" element={<DashboardLayout area="admin" />}><Route index element={<AdminOverview />} /></Route></Route>
-    <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes></BrowserRouter></AuthProvider></QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense
+            fallback={<div className="route-loading">Loading FutsalHub…</div>}
+          >
+            <Routes>
+              <Route element={<PublicLayout />}>
+                <Route index element={<HomePage />} />
+                <Route path="venues" element={<ExploreVenuesPage />} />
+                <Route path="venues/:slug" element={<VenueDetailsPage />} />
+                <Route path="book/:slug" element={<BookingPage />} />
+                <Route
+                  path="how-it-works"
+                  element={<InfoPage type="how-it-works" />}
+                />
+                <Route path="about" element={<InfoPage type="about" />} />
+                <Route path="contact" element={<InfoPage type="contact" />} />
+              </Route>
+
+              <Route path="login" element={<AuthPage />} />
+              <Route path="register" element={<AuthPage mode="register" />} />
+
+              <Route element={<ProtectedRoute />}>
+                <Route element={<PublicLayout />}>
+                  <Route path="account" element={<CustomerDashboard />} />
+                  <Route path="account/bookings" element={<MyBookingsPage />} />
+                  <Route
+                    path="account/bookings/:id"
+                    element={<BookingDetailsPage />}
+                  />
+                  <Route path="account/settings" element={<ProfileSettingsPage />} />
+                </Route>
+              </Route>
+
+              <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
+                <Route path="manager" element={<DashboardLayout />}>
+                  <Route index element={<ManagerOverview />} />
+                  <Route path="venue" element={<VenueManagementPage />} />
+                  <Route path="courts" element={<CourtsPage />} />
+                  <Route path="schedules" element={<SchedulesPage />} />
+                  <Route path="bookings" element={<ManagerBookingsPage />} />
+                </Route>
+              </Route>
+
+              <Route element={<ProtectedRoute superuserOnly />}>
+                <Route path="admin" element={<DashboardLayout area="admin" />}>
+                  <Route index element={<AdminOverview />} />
+                </Route>
+              </Route>
+
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
 }

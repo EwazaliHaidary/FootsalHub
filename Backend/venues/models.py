@@ -1,7 +1,7 @@
-from django.db import models
 from django.conf import settings
-from phonenumber_field.modelfields import PhoneNumberField
 from django.core.exceptions import ValidationError
+from django.db import models
+from phonenumber_field.modelfields import PhoneNumberField
 
 
 class Venue(models.Model):
@@ -38,15 +38,13 @@ class Venue(models.Model):
 
     def __str__(self):
         return self.name
+
     class Meta:
         db_table = "venues"
         ordering = ["name"]
 
-    
-
 
 class VenueMembership(models.Model):
-
     class Role(models.TextChoices):
         OWNER = "owner", "Owner"
         MANAGER = "manager", "Manager"
@@ -58,7 +56,6 @@ class VenueMembership(models.Model):
         on_delete=models.CASCADE,
         related_name="memberships",
     )
-
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -70,9 +67,7 @@ class VenueMembership(models.Model):
         choices=Role.choices,
         default=Role.MANAGER,
     )
-
     is_active = models.BooleanField(default=True)
-
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -83,7 +78,6 @@ class VenueMembership(models.Model):
         return f"{self.user.username} - {self.venue.name} ({self.role})"
 
 
-# کلاس court را اضافه کنید  
 class Court(models.Model):
     BOOKING_DURATION_CHOICES = [
         (60, "60 Minutes"),
@@ -109,15 +103,14 @@ class Court(models.Model):
 
     def __str__(self):
         return f"{self.venue.name} - {self.name}"
+
     class Meta:
         db_table = "courts"
         unique_together = ("venue", "name")
         ordering = ["venue", "name"]
 
 
-# week day
 class CourtSchedule(models.Model):
-
     class Weekday(models.IntegerChoices):
         MONDAY = 0, "Monday"
         TUESDAY = 1, "Tuesday"
@@ -139,14 +132,13 @@ class CourtSchedule(models.Model):
         null=True,
         blank=True,
     )
-
     closing_time = models.TimeField(
         null=True,
         blank=True,
     )
     is_closed = models.BooleanField(default=False)
+
     def clean(self):
-        from django.core.exceptions import ValidationError
         if self.is_closed:
             return
         if not self.opening_time or not self.closing_time:
@@ -157,6 +149,7 @@ class CourtSchedule(models.Model):
             raise ValidationError(
                 "Closing time must be later than opening time."
             )
+
     class Meta:
         db_table = "court_schedules"
         constraints = [
@@ -171,7 +164,6 @@ class CourtSchedule(models.Model):
         return f"{self.court.name} - {self.get_weekday_display()}"
 
 
-# تقسیم اوقات تنظیم کردن
 class CourtScheduleException(models.Model):
     court = models.ForeignKey(
         Court,
@@ -193,30 +185,26 @@ class CourtScheduleException(models.Model):
         blank=True,
     )
 
-
-
-    def clean(self):    
+    def clean(self):
         if self.is_closed:
             return
         if not self.opening_time or not self.closing_time:
             raise ValidationError(
                 "Opening time and closing time are required."
             )
-
         if self.closing_time <= self.opening_time:
             raise ValidationError(
                 "Closing time must be later than opening time."
             )
+
     class Meta:
         db_table = "court_schedule_exceptions"
-
         constraints = [
             models.UniqueConstraint(
                 fields=["court", "date"],
                 name="unique_court_schedule_exception",
             ),
         ]
-
         ordering = ["date"]
 
     def __str__(self):
