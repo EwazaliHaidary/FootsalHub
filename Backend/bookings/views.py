@@ -13,6 +13,7 @@ from accounts.models import User
 from venues.models import Court
 from venues.views import can_manage_venue, managed_venues
 
+from .exceptions import BookingConflict
 from .models import Booking
 from .serializers import (
     AvailabilityQuerySerializer,
@@ -20,7 +21,8 @@ from .serializers import (
     BookingCreateSerializer,
     BookingSerializer,
 )
-from .services import get_available_slots
+from .services import get_slot_statuses
+from .throttles import BookingPhoneThrottle, PublicBookingIPThrottle
 
 
 def booking_queryset():
@@ -33,9 +35,11 @@ def create_booking_or_raise(**values):
         with transaction.atomic():
             return Booking.objects.create(**values)
     except IntegrityError as exc:
-        raise ValidationError(
-            {"start_at": "That slot was just booked. Please choose another time."}
-        ) from exc
+        db_error = getattr(exc, "__cause__", None)
+        constraint = getattr(getattr(db_error, "diag", None), "constraint_name", None)
+        if constraint == "prevent_overlapping_active_bookings":
+            raise BookingConflict() from exc
+        raise
 
 
 class AvailabilityAPIView(APIView):
@@ -52,46 +56,58 @@ class AvailabilityAPIView(APIView):
             venue__is_active=True,
         )
         target_date = query.validated_data["date"]
-        slots = get_available_slots(court, target_date)
+        slots = get_slot_statuses(court, target_date)
 
         return Response(
             {
                 "court_id": court.id,
                 "date": target_date,
-                "available_slots": AvailableSlotSerializer(slots, many=True).data,
+                "available_slots": AvailableSlotSerializer(
+                    [slot for slot in slots if slot["status"] == "available"], many=True
+                ).data,
+                "slots": AvailableSlotSerializer(slots, many=True).data,
             }
         )
 
 
 class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = BookingSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [PublicBookingIPThrottle, BookingPhoneThrottle]
+
+    def get_throttles(self):
+        return super().get_throttles() if self.request.method == "POST" else []
 
     def get_queryset(self):
+        if not self.request.user.is_authenticated:
+            return Booking.objects.none()
         return booking_queryset().filter(customer=self.request.user)
 
     def create(self, request, *args, **kwargs):
-        protected_fields = {"customer_id", "guest_name", "guest_phone"}
-        if protected_fields.intersection(request.data):
-            raise ValidationError(
-                "Customer details are assigned automatically for online bookings."
+        if not request.data.get("customer_name") or not request.data.get("customer_phone"):
+            raise ValidationError({
+                "customer_name": "نام و تخلص الزامی است.",
+                "customer_phone": "شماره تماس الزامی است.",
+            })
+        with transaction.atomic():
+            court_id = request.data.get("court_id")
+            if court_id is not None and str(court_id).isdecimal():
+                Court.objects.select_for_update().filter(pk=court_id).first()
+            serializer = BookingCreateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            booking = create_booking_or_raise(
+                court=data["court"],
+                customer=request.user if request.user.is_authenticated else None,
+                created_by=request.user if request.user.is_authenticated else None,
+                guest_name=data["customer_name"],
+                guest_phone=data["customer_phone"],
+                start_at=data["start_at"],
+                end_at=data["end_at"],
+                duration_minutes=90,
+                status=Booking.Status.CONFIRMED,
+                source=Booking.BookingSource.ONLINE,
             )
-
-        serializer = BookingCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        booking = create_booking_or_raise(
-            court=data["court"],
-            customer=request.user,
-            created_by=request.user,
-            start_at=data["start_at"],
-            end_at=data["end_at"],
-            duration_minutes=data["court"].default_booking_duration,
-            notes=data.get("notes", ""),
-            status=Booking.Status.PENDING,
-            source=Booking.BookingSource.ONLINE,
-        )
         return Response(
             BookingSerializer(booking, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -213,7 +229,7 @@ class ManualBookingAPIView(APIView):
             created_by=request.user,
             start_at=data["start_at"],
             end_at=data["end_at"],
-            duration_minutes=data["court"].default_booking_duration,
+            duration_minutes=90,
             notes=data.get("notes", ""),
             status=Booking.Status.CONFIRMED,
             source=Booking.BookingSource.MANAGER,

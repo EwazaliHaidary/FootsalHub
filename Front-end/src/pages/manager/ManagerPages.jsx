@@ -18,25 +18,28 @@ import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
 
 const weekdays = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
+  "دوشنبه",
+  "سه‌شنبه",
+  "چهارشنبه",
+  "پنج‌شنبه",
+  "جمعه",
+  "شنبه",
+  "یکشنبه",
 ];
 
 const staffRoles = [
-  ["receptionist", "Receptionist"],
-  ["finance_manager", "Finance manager"],
+  ["receptionist", "پذیرش"],
+  ["finance_manager", "مدیر مالی"],
 ];
 
 const errorMessage = (error) =>
-  error.response?.data?.error?.message || "The request could not be completed.";
+  error.response?.data?.error?.message || "درخواست انجام نشد. لطفاً دوباره تلاش کنید.";
+
+const statusLabel = (status) => ({ all: "همه", pending: "در انتظار", confirmed: "تأیید شده", rejected: "رد شده", cancelled: "لغو شده", completed: "تکمیل شده" })[status] || status;
 
 const formatDateTime = (value) =>
-  new Intl.DateTimeFormat(undefined, {
+  new Intl.DateTimeFormat("fa-AF", {
+    timeZone: "Asia/Kabul",
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -44,7 +47,11 @@ const formatDateTime = (value) =>
     minute: "2-digit",
   }).format(new Date(value));
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
 
 function useManagedVenues() {
   return useQuery({
@@ -66,7 +73,7 @@ function VenuePicker({ venues, value, onChange }) {
 
   return (
     <label className="select-control venue-picker">
-      <span className="sr-only">Select venue</span>
+      <span className="sr-only">انتخاب سالن</span>
       <select value={value || venues[0].id} onChange={(event) => onChange(event.target.value)}>
         {venues.map((venue) => (
           <option key={venue.id} value={venue.id}>
@@ -81,8 +88,8 @@ function VenuePicker({ venues, value, onChange }) {
 function EmptyManagedVenue() {
   return (
     <EmptyState
-      title="No managed venue"
-      copy="Ask a platform administrator to add you as an active venue manager."
+      title="سالنی برای مدیریت ندارید"
+      copy="از مدیر کل بخواهید شما را به‌عنوان مدیر سالن اضافه کند."
     />
   );
 }
@@ -95,28 +102,28 @@ export function ManagerOverview() {
   });
 
   if (venuesLoading || bookingsLoading) {
-    return <p className="loading-copy">Loading manager workspace…</p>;
+    return <p className="loading-copy">در حال بارگذاری مدیریت سالن…</p>;
   }
   if (!venues.length) return <EmptyManagedVenue />;
 
   const metrics = [
-    ["Total bookings", bookings.length, "All managed venues", "emerald"],
+    ["همه رزروها", bookings.length, "سالن‌های زیر مدیریت شما", "emerald"],
     [
-      "Pending",
+      "در انتظار",
       bookings.filter((booking) => booking.status === "pending").length,
-      "Waiting for review",
+      "در انتظار بررسی",
       "amber",
     ],
     [
-      "Confirmed",
+      "تأیید شده",
       bookings.filter((booking) => booking.status === "confirmed").length,
-      "Upcoming matches",
+      "بازی‌های آینده",
       "blue",
     ],
     [
-      "Today",
+      "امروز",
       bookings.filter((booking) => booking.start_at.slice(0, 10) === today()).length,
-      "Scheduled today",
+      "برنامهٔ امروز",
       "violet",
     ],
   ];
@@ -126,8 +133,8 @@ export function ManagerOverview() {
       <div className="dashboard-intro">
         <div>
           <p className="eyebrow">{venues[0].name}</p>
-          <h2>Your venue at a glance.</h2>
-          <p>Live booking activity across the venues you are authorized to manage.</p>
+          <h2>نمای کلی سالن شما</h2>
+          <p>وضعیت رزروهای سالن‌های زیر مدیریت خود را ببینید.</p>
         </div>
       </div>
 
@@ -146,8 +153,8 @@ export function ManagerOverview() {
       <section className="dashboard-card recent-table">
         <div className="card-heading">
           <div>
-            <p className="eyebrow">Upcoming bookings</p>
-            <h3>Recent activity</h3>
+            <p className="eyebrow">رزروهای آینده</p>
+            <h3>فعالیت‌های اخیر</h3>
           </div>
         </div>
         {bookings.length ? (
@@ -155,10 +162,10 @@ export function ManagerOverview() {
             <table>
               <thead>
                 <tr>
-                  <th>Customer</th>
-                  <th>Court</th>
-                  <th>When</th>
-                  <th>Status</th>
+                  <th>مشتری</th>
+                  <th>زمین</th>
+                  <th>زمان</th>
+                  <th>وضعیت</th>
                 </tr>
               </thead>
               <tbody>
@@ -169,7 +176,7 @@ export function ManagerOverview() {
                     <td>{formatDateTime(booking.start_at)}</td>
                     <td>
                       <StatusPill status={booking.status}>
-                        {booking.status}
+                        {statusLabel(booking.status)}
                       </StatusPill>
                     </td>
                   </tr>
@@ -178,7 +185,7 @@ export function ManagerOverview() {
             </table>
           </div>
         ) : (
-          <EmptyState title="No bookings yet" copy="New requests will appear here." />
+          <EmptyState title="هنوز رزروی ثبت نشده است" copy="رزروهای تازه اینجا نمایش داده می‌شوند." />
         )}
       </section>
     </>
@@ -198,7 +205,7 @@ function StaffMemberships({ venue }) {
   );
   const roleChoices =
     currentMembership?.role === "owner"
-      ? [["manager", "Manager"], ...staffRoles]
+      ? [["manager", "مدیر"], ...staffRoles]
       : staffRoles;
 
   const create = useMutation({
@@ -218,8 +225,8 @@ function StaffMemberships({ venue }) {
     <section className="dashboard-card staff-membership-card">
       <div className="card-heading">
         <div>
-          <p className="eyebrow">Venue staff</p>
-          <h3>Memberships</h3>
+          <p className="eyebrow">کارکنان سالن</p>
+          <h3>دسترسی کارکنان</h3>
         </div>
       </div>
 
@@ -231,7 +238,7 @@ function StaffMemberships({ venue }) {
         }}
       >
         <label>
-          Username or email
+          نام کاربری یا ایمیل
           <input
             value={draft.user_identifier}
             onChange={(event) =>
@@ -242,7 +249,7 @@ function StaffMemberships({ venue }) {
           />
         </label>
         <label>
-          Role
+          نقش
           <select
             value={draft.role}
             onChange={(event) => setDraft({ ...draft, role: event.target.value })}
@@ -255,21 +262,21 @@ function StaffMemberships({ venue }) {
           </select>
         </label>
         <button className="button button-primary" disabled={create.isPending}>
-          <Plus size={16} /> Add staff
+          <Plus size={16} /> افزودن کارمند
         </button>
       </form>
       {create.isError && <p className="form-error">{errorMessage(create.error)}</p>}
 
       {memberships.isLoading ? (
-        <p className="loading-copy">Loading staff…</p>
+        <p className="loading-copy">در حال بارگذاری کارکنان…</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Person</th>
-                <th>Role</th>
-                <th>Access</th>
+                <th>شخص</th>
+                <th>نقش</th>
+                <th>دسترسی</th>
               </tr>
             </thead>
             <tbody>
@@ -302,7 +309,7 @@ function MembershipRow({
     membership.role === "owner" ||
     (currentRole === "manager" && membership.role === "manager");
   const choices = protectedMembership
-    ? [[membership.role, membership.role === "owner" ? "Owner" : "Manager"], ...roleChoices]
+    ? [[membership.role, membership.role === "owner" ? "مالک" : "مدیر"], ...roleChoices]
     : roleChoices;
 
   return (
@@ -333,7 +340,7 @@ function MembershipRow({
             onUpdate(membership.id, { is_active: !membership.is_active })
           }
         >
-          <span /> {membership.is_active ? "Active" : "Inactive"}
+          <span /> {membership.is_active ? "فعال" : "غیرفعال"}
         </button>
       </td>
     </tr>
@@ -357,7 +364,7 @@ export function VenueManagementPage() {
     },
   });
 
-  if (isLoading) return <p className="loading-copy">Loading venue…</p>;
+  if (isLoading) return <p className="loading-copy">در حال بارگذاری سالن…</p>;
   if (!venue) return <EmptyManagedVenue />;
 
   const values = draft || {
@@ -366,7 +373,9 @@ export function VenueManagementPage() {
     phone_number: venue.phone_number,
     email: venue.email || "",
     address: venue.address,
+    province: venue.province || "",
     city: venue.city,
+    district: venue.district || "",
     is_active: venue.is_active,
   };
 
@@ -393,9 +402,9 @@ export function VenueManagementPage() {
     <>
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Venue profile</p>
-          <h2>Present your venue beautifully.</h2>
-          <p>Changes are saved directly to your authorized venue.</p>
+          <p className="eyebrow">معلومات سالن</p>
+          <h2>مشخصات سالن خود را مدیریت کنید</h2>
+          <p>تغییرات برای سالن زیر مدیریت شما ذخیره می‌شود.</p>
         </div>
         <VenuePicker
           venues={venues}
@@ -417,7 +426,7 @@ export function VenueManagementPage() {
           )}
           <div>
             <StatusPill status={values.is_active ? "active" : "inactive"}>
-              {values.is_active ? "Publicly active" : "Hidden from customers"}
+              {values.is_active ? "فعال برای مشتریان" : "پنهان از مشتریان"}
             </StatusPill>
             <h3>{values.name}</h3>
             <p>{values.address}</p>
@@ -427,21 +436,21 @@ export function VenueManagementPage() {
         <form className="dashboard-card venue-form" onSubmit={saveVenue}>
           <div className="card-heading">
             <div>
-              <p className="eyebrow">Core information</p>
-              <h3>Venue details</h3>
+              <p className="eyebrow">معلومات اصلی</p>
+              <h3>مشخصات سالن</h3>
             </div>
           </div>
           <div className="form-grid">
             <label>
-              Venue name
+              نام سالن
               <input name="name" value={values.name} onChange={updateField} required />
             </label>
             <label>
-              Email
+              ایمیل
               <input name="email" type="email" value={values.email} onChange={updateField} />
             </label>
             <label>
-              Phone number
+              شماره تماس
               <input
                 name="phone_number"
                 value={values.phone_number}
@@ -450,15 +459,23 @@ export function VenueManagementPage() {
               />
             </label>
             <label>
-              City
+              استان
+              <input name="province" value={values.province} onChange={updateField} />
+            </label>
+            <label>
+              شهر
               <input name="city" value={values.city} onChange={updateField} required />
             </label>
+            <label>
+              ساحه
+              <input name="district" value={values.district} onChange={updateField} />
+            </label>
             <label className="full-width">
-              Address
+              آدرس
               <input name="address" value={values.address} onChange={updateField} required />
             </label>
             <label className="full-width">
-              Description
+              توضیحات
               <textarea
                 name="description"
                 rows="5"
@@ -467,7 +484,7 @@ export function VenueManagementPage() {
               />
             </label>
             <label>
-              Venue image
+              تصویر سالن
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -481,12 +498,12 @@ export function VenueManagementPage() {
                 checked={values.is_active}
                 onChange={updateField}
               />
-              Visible to customers
+              نمایش برای مشتریان
             </label>
           </div>
           {save.isError && <p className="form-error">{errorMessage(save.error)}</p>}
           <button className="button button-primary" disabled={save.isPending}>
-            <ImageUp size={17} /> {save.isPending ? "Saving…" : "Save venue"}
+            <ImageUp size={17} /> {save.isPending ? "در حال ذخیره…" : "ذخیره سالن"}
           </button>
         </form>
       </div>
@@ -507,7 +524,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
       : { name: "", description: "", default_booking_duration: 90 },
   );
 
-  const title = court ? "Edit court" : "Add court";
+  const title = court ? "ویرایش زمین" : "افزودن زمین";
 
   return (
     <form
@@ -518,7 +535,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
       }}
     >
       <label>
-        Court name
+        نام زمین
         <input
           autoFocus
           value={draft.name}
@@ -527,7 +544,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
         />
       </label>
       <label>
-        Default booking duration
+        مدت پیش‌فرض رزرو
         <select
           value={draft.default_booking_duration}
           onChange={(event) =>
@@ -537,13 +554,13 @@ function CourtForm({ court, onSubmit, isSaving }) {
             })
           }
         >
-          <option value="60">60 minutes</option>
-          <option value="90">90 minutes</option>
-          <option value="120">120 minutes</option>
+          <option value="60">۶۰ دقیقه</option>
+          <option value="90">۹۰ دقیقه</option>
+          <option value="120">۱۲۰ دقیقه</option>
         </select>
       </label>
       <label>
-        Description
+        توضیحات
         <textarea
           rows="4"
           value={draft.description}
@@ -551,7 +568,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
         />
       </label>
       <button className="button button-primary" disabled={isSaving}>
-        {isSaving ? "Saving…" : title}
+        {isSaving ? "در حال ذخیره…" : title}
       </button>
     </form>
   );
@@ -584,16 +601,16 @@ export function CourtsPage() {
     },
   });
 
-  if (venuesLoading) return <p className="loading-copy">Loading courts…</p>;
+  if (venuesLoading) return <p className="loading-copy">در حال بارگذاری زمین‌ها…</p>;
   if (!venue) return <EmptyManagedVenue />;
 
   return (
     <>
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Court management</p>
-          <h2>Every pitch, configured with intent.</h2>
-          <p>Set court information, booking duration, and public availability.</p>
+          <p className="eyebrow">مدیریت زمین‌ها</p>
+          <h2>زمین‌های سالن خود را تنظیم کنید</h2>
+          <p>معلومات زمین و دسترس‌بودن آن را تعیین کنید. رزرو عمومی همیشه ۹۰ دقیقه است.</p>
         </div>
         <div className="dashboard-actions">
           <VenuePicker
@@ -602,13 +619,13 @@ export function CourtsPage() {
             onChange={setSelectedVenueId}
           />
           <button className="button button-primary" onClick={() => setModal({})}>
-            <Plus size={17} /> Add court
+            <Plus size={17} /> افزودن زمین
           </button>
         </div>
       </div>
 
       {courts.isLoading ? (
-        <p className="loading-copy">Loading courts…</p>
+        <p className="loading-copy">در حال بارگذاری زمین‌ها…</p>
       ) : courts.data?.length ? (
         <div className="manager-court-grid">
           {courts.data.map((court) => (
@@ -619,21 +636,21 @@ export function CourtsPage() {
               <div className="card-heading">
                 <div>
                   <StatusPill status={court.isActive ? "active" : "inactive"}>
-                    {court.isActive ? "Active" : "Inactive"}
+                    {court.isActive ? "فعال" : "غیرفعال"}
                   </StatusPill>
                   <h3>{court.name}</h3>
-                  <p>{court.description || "No description provided."}</p>
+                  <p>{court.description || "توضیحی ثبت نشده است."}</p>
                 </div>
                 <button
                   className="icon-button"
-                  aria-label={`Edit ${court.name}`}
+                  aria-label={`ویرایش ${court.name}`}
                   onClick={() => setModal(court)}
                 >
                   <Edit3 size={17} />
                 </button>
               </div>
               <div className="court-meta">
-                <span>{court.duration} minute default</span>
+                <span>مدت پیش‌فرض: {court.duration} دقیقه</span>
               </div>
               <button
                 className={court.isActive ? "manager-toggle on" : "manager-toggle"}
@@ -645,18 +662,18 @@ export function CourtsPage() {
                   })
                 }
               >
-                <span /> {court.isActive ? "Active for booking" : "Hidden from booking"}
+                <span /> {court.isActive ? "فعال برای رزرو" : "پنهان از رزرو"}
               </button>
             </article>
           ))}
         </div>
       ) : (
-        <EmptyState title="No courts yet" copy="Create a court to start configuring schedules." />
+        <EmptyState title="هنوز زمینی ثبت نشده است" copy="برای تنظیم برنامهٔ کاری، نخست یک زمین بسازید." />
       )}
 
       {modal !== null && (
         <Modal
-          title={modal.id ? `Edit ${modal.name}` : "Add a court"}
+          title={modal.id ? `ویرایش ${modal.name}` : "افزودن زمین"}
           onClose={() => setModal(null)}
         >
           <CourtForm
@@ -702,25 +719,25 @@ function ScheduleRow({ weekday, schedule, onSave, isSaving }) {
           checked={!draft.is_closed}
           onChange={(event) => setDraft({ ...draft, is_closed: !event.target.checked })}
         />
-        <span /> Open
+        <span /> باز
       </label>
       <input
-        aria-label={`${weekdays[weekday]} opening time`}
+        aria-label={`زمان بازشدن ${weekdays[weekday]}`}
         type="time"
         disabled={draft.is_closed}
         value={draft.opening_time}
         onChange={(event) => setDraft({ ...draft, opening_time: event.target.value })}
       />
-      <span>to</span>
+      <span>تا</span>
       <input
-        aria-label={`${weekdays[weekday]} closing time`}
+        aria-label={`زمان بسته‌شدن ${weekdays[weekday]}`}
         type="time"
         disabled={draft.is_closed}
         value={draft.closing_time}
         onChange={(event) => setDraft({ ...draft, closing_time: event.target.value })}
       />
       <button className="table-action" disabled={isSaving}>
-        {isSaving ? "Saving…" : schedule ? "Save" : "Create"}
+        {isSaving ? "در حال ذخیره…" : schedule ? "ذخیره" : "ایجاد"}
       </button>
     </form>
   );
@@ -752,7 +769,7 @@ function ExceptionForm({ courtId, onCreated, isSaving, error }) {
       }}
     >
       <label>
-        Date
+        تاریخ
         <input
           type="date"
           min={today()}
@@ -767,11 +784,11 @@ function ExceptionForm({ courtId, onCreated, isSaving, error }) {
           checked={draft.is_closed}
           onChange={(event) => setDraft({ ...draft, is_closed: event.target.checked })}
         />
-        Close this court for the day
+        بستن زمین در این روز
       </label>
       <div className="form-grid">
         <label>
-          Open
+          بازشدن
           <input
             type="time"
             disabled={draft.is_closed}
@@ -782,7 +799,7 @@ function ExceptionForm({ courtId, onCreated, isSaving, error }) {
           />
         </label>
         <label>
-          Close
+          بسته‌شدن
           <input
             type="time"
             disabled={draft.is_closed}
@@ -794,17 +811,17 @@ function ExceptionForm({ courtId, onCreated, isSaving, error }) {
         </label>
       </div>
       <label>
-        Reason
+        دلیل
         <textarea
           rows="3"
           value={draft.reason}
           onChange={(event) => setDraft({ ...draft, reason: event.target.value })}
-          placeholder="Private event, maintenance, or holiday"
+          placeholder="تعطیلی، تعمیر یا برنامهٔ خصوصی"
         />
       </label>
       {error && <p className="form-error">{errorMessage(error)}</p>}
       <button className="button button-primary" disabled={isSaving}>
-        <Plus size={17} /> {isSaving ? "Adding…" : "Add exception"}
+        <Plus size={17} /> {isSaving ? "در حال افزودن…" : "افزودن استثنا"}
       </button>
     </form>
   );
@@ -860,16 +877,16 @@ export function SchedulesPage() {
     [schedules.data],
   );
 
-  if (venuesLoading) return <p className="loading-copy">Loading schedules…</p>;
+  if (venuesLoading) return <p className="loading-copy">در حال بارگذاری برنامه‌ها…</p>;
   if (!venue) return <EmptyManagedVenue />;
 
   return (
     <>
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Court schedules</p>
-          <h2>Set the rhythm of your venue.</h2>
-          <p>Weekly hours apply by weekday; exceptions override one specific date.</p>
+          <p className="eyebrow">برنامهٔ زمین‌ها</p>
+          <h2>ساعت‌های کاری سالن را تعیین کنید</h2>
+          <p>برنامهٔ هفتگی برای هر روز هفته است؛ استثنا فقط یک تاریخ را تغییر می‌دهد. ۰۰:۰۰ یعنی نیمه‌شب پایان همان روز.</p>
         </div>
         <VenuePicker
           venues={venues}
@@ -882,9 +899,9 @@ export function SchedulesPage() {
       </div>
 
       {courts.isLoading ? (
-        <p className="loading-copy">Loading courts…</p>
+        <p className="loading-copy">در حال بارگذاری زمین‌ها…</p>
       ) : !courts.data?.length ? (
-        <EmptyState title="No courts yet" copy="Create a court before setting schedules." />
+        <EmptyState title="هنوز زمینی ثبت نشده است" copy="پیش از تنظیم برنامه، یک زمین بسازید." />
       ) : (
         <>
           <div className="schedule-tabs">
@@ -895,7 +912,7 @@ export function SchedulesPage() {
                 onClick={() => setSelectedCourtId(item.id)}
               >
                 {item.name}
-                <small>{item.duration} min</small>
+                <small>{item.duration} دقیقه</small>
               </button>
             ))}
           </div>
@@ -904,7 +921,7 @@ export function SchedulesPage() {
             <section className="dashboard-card">
               <div className="card-heading">
                 <div>
-                  <p className="eyebrow">Regular weekly schedule</p>
+                  <p className="eyebrow">برنامهٔ هفتگی</p>
                   <h3>{court?.name}</h3>
                 </div>
               </div>
@@ -936,8 +953,8 @@ export function SchedulesPage() {
             <section className="dashboard-card exception-form-card">
               <div className="card-heading">
                 <div>
-                  <p className="eyebrow">Special date exception</p>
-                  <h3>Override one day</h3>
+                  <p className="eyebrow">استثنای تاریخ مشخص</p>
+                  <h3>تغییر یک روز</h3>
                 </div>
                 <CalendarDays size={21} />
               </div>
@@ -955,20 +972,20 @@ export function SchedulesPage() {
           <section className="dashboard-card exceptions-table">
             <div className="card-heading">
               <div>
-                <p className="eyebrow">Upcoming exceptions</p>
-                <h3>Special operating hours</h3>
+                <p className="eyebrow">استثناهای آینده</p>
+                <h3>ساعت‌های کاری ویژه</h3>
               </div>
             </div>
             {exceptions.isLoading ? (
-              <p className="loading-copy">Loading exceptions…</p>
+              <p className="loading-copy">در حال بارگذاری استثناها…</p>
             ) : exceptions.data?.length ? (
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Hours</th>
-                      <th>Reason</th>
+                      <th>تاریخ</th>
+                      <th>ساعت‌ها</th>
+                      <th>دلیل</th>
                       <th />
                     </tr>
                   </thead>
@@ -978,7 +995,7 @@ export function SchedulesPage() {
                         <td>{exception.date}</td>
                         <td>
                           {exception.is_closed
-                            ? "Closed"
+                            ? "بسته"
                             : `${exception.opening_time} – ${exception.closing_time}`}
                         </td>
                         <td>{exception.reason || "—"}</td>
@@ -987,12 +1004,12 @@ export function SchedulesPage() {
                             className="table-action danger"
                             disabled={deleteException.isPending}
                             onClick={() => {
-                              if (window.confirm("Remove this schedule exception?")) {
+                              if (window.confirm("این استثنای برنامه حذف شود؟")) {
                                 deleteException.mutate(exception.id);
                               }
                             }}
                           >
-                            <Trash2 size={16} /> Delete
+                            <Trash2 size={16} /> حذف
                           </button>
                         </td>
                       </tr>
@@ -1002,8 +1019,8 @@ export function SchedulesPage() {
               </div>
             ) : (
               <EmptyState
-                title="No exceptions for this court"
-                copy="Regular weekly hours are currently in effect."
+                title="برای این زمین استثنایی ثبت نشده است"
+                copy="برنامهٔ هفتگی اجرا می‌شود."
               />
             )}
           </section>
@@ -1067,7 +1084,7 @@ function ManualBookingForm({ venues, onClose }) {
   return (
     <form className="modal-form" onSubmit={submit}>
       <label>
-        Venue
+        سالن
         <select
           value={selectedVenueId || venue?.id || ""}
           onChange={(event) => {
@@ -1084,7 +1101,7 @@ function ManualBookingForm({ venues, onClose }) {
         </select>
       </label>
       <label>
-        Court
+        زمین
         <select
           value={courtId || court?.id || ""}
           onChange={(event) => {
@@ -1094,13 +1111,13 @@ function ManualBookingForm({ venues, onClose }) {
         >
           {courts.data?.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.name} · {item.duration} min
+              {item.name} · ۹۰ دقیقه
             </option>
           ))}
         </select>
       </label>
       <label>
-        Date
+        تاریخ
         <input
           type="date"
           min={today()}
@@ -1113,31 +1130,31 @@ function ManualBookingForm({ venues, onClose }) {
         />
       </label>
       <label>
-        Available start time
+        زمان خالی
         <select value={startAt} onChange={(event) => setStartAt(event.target.value)} required>
-          <option value="">Choose a time</option>
-          {availability.data?.map((slot) => (
+          <option value="">زمانی را انتخاب کنید</option>
+          {availability.data?.filter((slot) => slot.status === "available").map((slot) => (
             <option key={slot.start_at} value={slot.start_at}>
-              {formatDateTime(slot.start_at)} · {slot.duration_minutes} min
+              {formatDateTime(slot.start_at)} · {slot.duration_minutes} دقیقه
             </option>
           ))}
         </select>
       </label>
       <label>
-        Registered customer ID (optional)
+        شناسهٔ مشتری ثبت‌شده (اختیاری)
         <input
           inputMode="numeric"
           value={guest.customer_id}
           onChange={(event) =>
             setGuest({ ...guest, customer_id: event.target.value })
           }
-          placeholder="Leave blank for a walk-in"
+          placeholder="برای مشتری حضوری خالی بگذارید"
         />
       </label>
       {!guest.customer_id && (
         <>
           <label>
-            Walk-in guest name
+            نام مشتری حضوری
             <input
               value={guest.guest_name}
               onChange={(event) =>
@@ -1147,7 +1164,7 @@ function ManualBookingForm({ venues, onClose }) {
             />
           </label>
           <label>
-            Walk-in guest phone
+            شماره تماس مشتری حضوری
             <input
               value={guest.guest_phone}
               onChange={(event) =>
@@ -1158,14 +1175,14 @@ function ManualBookingForm({ venues, onClose }) {
         </>
       )}
       <label>
-        Notes
+        یادداشت
         <textarea
           rows="3"
           value={guest.notes}
           onChange={(event) => setGuest({ ...guest, notes: event.target.value })}
         />
       </label>
-      {availability.isLoading && <p className="loading-copy">Checking availability…</p>}
+      {availability.isLoading && <p className="loading-copy">در حال بررسی زمان‌ها…</p>}
       {availability.isError && (
         <p className="form-error">{errorMessage(availability.error)}</p>
       )}
@@ -1174,7 +1191,7 @@ function ManualBookingForm({ venues, onClose }) {
         className="button button-primary"
         disabled={create.isPending || availability.isLoading || !court}
       >
-        {create.isPending ? "Creating…" : "Create confirmed booking"}
+        {create.isPending ? "در حال ثبت…" : "ثبت رزرو تأییدشده"}
       </button>
     </form>
   );
@@ -1203,16 +1220,16 @@ export function ManagerBookingsPage() {
     <>
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Booking management</p>
-          <h2>Keep match day on track.</h2>
-          <p>Approve, reject, cancel, or create bookings for your venues.</p>
+          <p className="eyebrow">مدیریت رزروها</p>
+          <h2>رزروهای سالن را مدیریت کنید</h2>
+          <p>رزروها را ببینید، لغو کنید یا برای مشتری حضوری رزرو بسازید.</p>
         </div>
         <button
           className="button button-primary"
           disabled={!venues.length}
           onClick={() => setManualOpen(true)}
         >
-          <Plus size={17} /> Manual booking
+          <Plus size={17} /> رزرو حضوری
         </button>
       </div>
 
@@ -1223,7 +1240,7 @@ export function ManagerBookingsPage() {
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search customer or walk-in guest"
+              placeholder="جست‌وجوی نام مشتری"
             />
           </label>
           <div className="filter-tabs">
@@ -1233,24 +1250,25 @@ export function ManagerBookingsPage() {
                 className={filter === status ? "active" : ""}
                 onClick={() => setFilter(status)}
               >
-                {status}
+                {statusLabel(status)}
               </button>
             ))}
           </div>
         </div>
 
         {bookings.isLoading ? (
-          <p className="loading-copy">Loading bookings…</p>
+          <p className="loading-copy">در حال بارگذاری رزروها…</p>
         ) : bookings.data?.length ? (
           <div className="table-wrap">
             <table className="booking-table">
               <thead>
                 <tr>
-                  <th>Booking</th>
-                  <th>Customer</th>
-                  <th>Court & time</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>رزرو</th>
+                  <th>مشتری</th>
+                  <th>شماره تماس</th>
+                  <th>زمین و زمان</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
                 </tr>
               </thead>
               <tbody>
@@ -1258,6 +1276,7 @@ export function ManagerBookingsPage() {
                   <tr key={booking.id}>
                     <td>#{booking.id}</td>
                     <td>{booking.customer_name}</td>
+                    <td dir="ltr">{booking.customer_phone || "—"}</td>
                     <td>
                       {booking.court_name}
                       <br />
@@ -1265,7 +1284,7 @@ export function ManagerBookingsPage() {
                     </td>
                     <td>
                       <StatusPill status={booking.status}>
-                        {booking.status}
+                        {statusLabel(booking.status)}
                       </StatusPill>
                     </td>
                     <td>
@@ -1281,7 +1300,7 @@ export function ManagerBookingsPage() {
                                 })
                               }
                             >
-                              <Check size={15} /> Approve
+                              <Check size={15} /> تأیید
                             </button>
                             <button
                               className="danger"
@@ -1293,7 +1312,7 @@ export function ManagerBookingsPage() {
                                 })
                               }
                             >
-                              <XCircle size={15} /> Reject
+                              <XCircle size={15} /> رد
                             </button>
                           </>
                         )}
@@ -1302,7 +1321,7 @@ export function ManagerBookingsPage() {
                             className="danger"
                             disabled={updateStatus.isPending}
                             onClick={() => {
-                              if (window.confirm("Cancel this booking?")) {
+                              if (window.confirm("این رزرو لغو شود؟")) {
                                 updateStatus.mutate({
                                   id: booking.id,
                                   status: "cancelled",
@@ -1310,7 +1329,7 @@ export function ManagerBookingsPage() {
                               }
                             }}
                           >
-                            Cancel
+                            لغو
                           </button>
                         )}
                       </div>
@@ -1321,7 +1340,7 @@ export function ManagerBookingsPage() {
             </table>
           </div>
         ) : (
-          <EmptyState title="No bookings match" copy="Try a different filter." />
+          <EmptyState title="رزروی پیدا نشد" copy="فیلتر دیگری را انتخاب کنید." />
         )}
         {updateStatus.isError && (
           <p className="form-error">{errorMessage(updateStatus.error)}</p>
@@ -1329,7 +1348,7 @@ export function ManagerBookingsPage() {
       </section>
 
       {manualOpen && (
-        <Modal title="Create a manual booking" onClose={() => setManualOpen(false)}>
+        <Modal title="ثبت رزرو حضوری" onClose={() => setManualOpen(false)}>
           <ManualBookingForm venues={venues} onClose={() => setManualOpen(false)} />
         </Modal>
       )}

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from datetime import time
 from phonenumber_field.modelfields import PhoneNumberField
 
 
@@ -11,7 +12,9 @@ class Venue(models.Model):
     phone_number = PhoneNumberField(region="AF")
     email = models.EmailField(blank=True)
     address = models.CharField(max_length=255)
+    province = models.CharField(max_length=100, blank=True, default="")
     city = models.CharField(max_length=100)
+    district = models.CharField(max_length=100, blank=True, default="")
     latitude = models.DecimalField(
         max_digits=9,
         decimal_places=6,
@@ -68,6 +71,9 @@ class VenueMembership(models.Model):
         default=Role.MANAGER,
     )
     is_active = models.BooleanField(default=True)
+    can_view_finances = models.BooleanField(default=False)
+    can_record_payments = models.BooleanField(default=False)
+    can_cancel_bookings = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -93,6 +99,7 @@ class Court(models.Model):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+    price_90_minutes = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     default_booking_duration = models.PositiveSmallIntegerField(
         choices=BOOKING_DURATION_CHOICES,
         default=90,
@@ -145,7 +152,7 @@ class CourtSchedule(models.Model):
             raise ValidationError(
                 "Opening time and closing time are required."
             )
-        if self.closing_time <= self.opening_time:
+        if self.closing_time <= self.opening_time and self.closing_time != time(0, 0):
             raise ValidationError(
                 "Closing time must be later than opening time."
             )
@@ -192,7 +199,7 @@ class CourtScheduleException(models.Model):
             raise ValidationError(
                 "Opening time and closing time are required."
             )
-        if self.closing_time <= self.opening_time:
+        if self.closing_time <= self.opening_time and self.closing_time != time(0, 0):
             raise ValidationError(
                 "Closing time must be later than opening time."
             )

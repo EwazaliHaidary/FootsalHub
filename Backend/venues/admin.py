@@ -6,15 +6,17 @@ class VenueAdmin(admin.ModelAdmin):
 
     list_display = (
         "name",
+        "province",
         "city",
+        "district",
         "phone_number",
         "is_active",
         "created_at",
     )
 
-    list_filter = ("city", "is_active")
+    list_filter = ("province", "city", "is_active")
 
-    search_fields = ("name", "city", "address", "phone_number")
+    search_fields = ("name", "province", "city", "district", "address", "phone_number")
 
     prepopulated_fields = {"slug": ("name",)}
 

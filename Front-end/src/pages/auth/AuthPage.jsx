@@ -8,19 +8,19 @@ import { authService } from "../../services/authService";
 import { useAuth } from "../../hooks/useAuth";
 
 const loginSchema = z.object({
-  identifier: z.string().min(1, "Enter your username or email."),
-  password: z.string().min(1, "Enter your password."),
+  identifier: z.string().min(1, "نام کاربری یا ایمیل را وارد کنید."),
+  password: z.string().min(1, "رمز عبور را وارد کنید."),
 });
 const registrationSchema = z
   .object({
-    username: z.string().min(3, "Username must be at least 3 characters."),
-    email: z.string().email("Enter a valid email address."),
-    password: z.string().min(8, "Password must be at least 8 characters."),
-    password_confirm: z.string().min(1, "Confirm your password."),
+    username: z.string().min(3, "نام کاربری باید دست‌کم ۳ حرف داشته باشد."),
+    email: z.string().email("ایمیل معتبر وارد کنید."),
+    password: z.string().min(8, "رمز عبور باید دست‌کم ۸ حرف داشته باشد."),
+    password_confirm: z.string().min(1, "رمز عبور را تکرار کنید."),
   })
   .refine((data) => data.password === data.password_confirm, {
     path: ["password_confirm"],
-    message: "Passwords do not match.",
+    message: "رمزهای عبور یکسان نیستند.",
   });
 
 const destinationFor = (user) =>
@@ -31,7 +31,7 @@ const destinationFor = (user) =>
       : "/account";
 const requestError = (error) =>
   error.response?.data?.error || {
-    message: "We could not complete your request. Please try again.",
+    message: "درخواست انجام نشد. لطفاً دوباره تلاش کنید.",
   };
 
 export default function AuthPage({ mode = "login" }) {
@@ -90,54 +90,53 @@ export default function AuthPage({ mode = "login" }) {
       <button
         type="button"
         onClick={() => setShowPassword((visible) => !visible)}
-        aria-label={showPassword ? "Hide password" : "Show password"}
+        aria-label={showPassword ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"}
       >
         {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>
     </div>
   );
   return (
-    <div className="auth-page">
+    <div className="auth-page" dir="rtl">
       <div className="auth-aside">
         <Link to="/">
           <BrandMark />
         </Link>
         <div>
-          <p className="eyebrow light">A better way to play</p>
+          <p className="eyebrow light">فوتسال هاب</p>
           <h1>
-            Local football,
+            مدیریت سالن،
             <br />
-            <em>beautifully organised.</em>
+            <em>ساده و روشن.</em>
           </h1>
           <p>
-            Secure sign-in keeps your session in HttpOnly cookies. FutsalHub
-            never stores your password or JWTs in browser storage.
+            برای مدیریت سالن و رزروها وارد حساب خود شوید. مشتریان برای رزرو زمین به حساب کاربری نیاز ندارند.
           </p>
         </div>
-        <span>FutsalHub · secure session cookies</span>
+        <span>فوتسال هاب · ورود امن مدیران</span>
       </div>
       <main className="auth-panel">
         <div className="auth-card">
           <p className="eyebrow">
-            {isRegister ? "Create your account" : "Welcome back"}
+            {isRegister ? "ساخت حساب" : "خوش آمدید"}
           </p>
           <h2>
             {isRegister
-              ? "Let’s get your team moving."
-              : "Sign in to FutsalHub."}
+              ? "حساب خود را بسازید."
+              : "ورود به فوتسال هاب"}
           </h2>
           <p>
             {isRegister
-              ? "Create a customer account to start finding courts."
-              : "Use your username or email to continue."}
+              ? "ساخت حساب اختیاری است؛ رزرو عمومی بدون حساب انجام می‌شود."
+              : "نام کاربری یا ایمیل و رمز عبور خود را وارد کنید."}
           </p>
           <form onSubmit={handleSubmit(submit)} noValidate>
             {isRegister && (
               <label>
-                Username
+                نام کاربری
                 <input
                   autoComplete="username"
-                  placeholder="Choose a username"
+                  placeholder="نام کاربری"
                   {...register("username")}
                 />
                 {errors.username && (
@@ -149,7 +148,7 @@ export default function AuthPage({ mode = "login" }) {
             )}
             {isRegister ? (
               <label>
-                Email
+                ایمیل
                 <input
                   autoComplete="email"
                   type="email"
@@ -162,7 +161,7 @@ export default function AuthPage({ mode = "login" }) {
               </label>
             ) : (
               <label>
-                Username or email
+                نام کاربری یا ایمیل
                 <input
                   autoComplete="username"
                   placeholder="you@example.com"
@@ -176,10 +175,10 @@ export default function AuthPage({ mode = "login" }) {
               </label>
             )}
             <label>
-              Password
+              رمز عبور
               {passwordInput(
                 "password",
-                isRegister ? "At least 8 characters" : "Your password",
+                isRegister ? "دست‌کم ۸ حرف" : "رمز عبور شما",
                 isRegister ? "new-password" : "current-password",
               )}
               {errors.password && (
@@ -188,10 +187,10 @@ export default function AuthPage({ mode = "login" }) {
             </label>
             {isRegister && (
               <label>
-                Confirm password
+                تکرار رمز عبور
                 {passwordInput(
                   "password_confirm",
-                  "Repeat your password",
+                  "رمز عبور را تکرار کنید",
                   "new-password",
                 )}
                 {errors.password_confirm && (
@@ -213,23 +212,22 @@ export default function AuthPage({ mode = "login" }) {
             >
               <LockKeyhole size={17} />
               {isSubmitting
-                ? "Please wait…"
+                ? "لطفاً صبر کنید…"
                 : isRegister
-                  ? "Create account"
-                  : "Sign in"}
+                  ? "ساخت حساب"
+                  : "ورود"}
               <ArrowRight size={17} />
             </button>
           </form>
           <p className="auth-switch">
-            {isRegister ? "Already have an account?" : "New to FutsalHub?"}{" "}
+            {isRegister ? "حساب دارید؟" : "می‌خواهید حساب بسازید؟"}{" "}
             <Link to={isRegister ? "/login" : "/register"}>
-              {isRegister ? "Log in" : "Create an account"}
+              {isRegister ? "ورود" : "ساخت حساب"}
             </Link>
           </p>
           {!isRegister && (
             <p className="auth-manager-link">
-              Venue manager? You’ll be sent to your workspace automatically
-              after secure sign-in.
+              اگر مدیر سالن هستید، پس از ورود به بخش مدیریت هدایت می‌شوید.
             </p>
           )}
         </div>

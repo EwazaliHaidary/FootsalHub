@@ -72,7 +72,7 @@ export function Modal({ title, children, onClose }) {
           <button
             className="icon-button"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label="بستن پنجره"
           >
             <X size={19} />
           </button>

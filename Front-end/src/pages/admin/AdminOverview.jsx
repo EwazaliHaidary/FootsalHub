@@ -20,40 +20,38 @@ export default function AdminOverview() {
   });
 
   if (overview.isLoading) {
-    return <p className="loading-copy">Loading platform operations…</p>;
+    return <p className="loading-copy">در حال بارگذاری پلتفرم…</p>;
   }
   if (overview.isError) {
     return (
       <EmptyState
-        title="Platform data could not load"
-        copy="Refresh the page or check your superuser session."
+        title="معلومات پلتفرم بارگذاری نشد"
+        copy="صفحه را تازه کنید یا دوباره وارد شوید."
       />
     );
   }
 
   const { metrics, venues } = overview.data;
   const cards = [
-    ["Registered users", metrics.users, "All account types", "emerald"],
-    ["Venues", metrics.active_venues, `${metrics.venues} total`, "blue"],
+    ["کاربران ثبت‌شده", metrics.users, "همه حساب‌ها", "emerald"],
+    ["سالن‌ها", metrics.active_venues, `${metrics.venues} در مجموع`, "blue"],
     [
-      "Bookings",
+      "رزروها",
       metrics.bookings.total,
-      `${metrics.bookings.today} today`,
+      `${metrics.bookings.today} امروز`,
       "violet",
     ],
-    ["Pending review", metrics.bookings.pending, "Awaiting managers", "amber"],
+    ["در انتظار بررسی", metrics.bookings.pending, "در انتظار مدیران", "amber"],
   ];
 
   return (
     <>
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Platform operations</p>
-          <h2>One view across FutsalHub.</h2>
+          <p className="eyebrow">مدیریت پلتفرم</p>
+          <h2>نمای کلی فوتسال هاب</h2>
           <p>
-            Live platform metrics are shown here. Use Django Admin for
-            privileged edits, user administration, and audit-safe record
-            changes.
+            آمار پلتفرم را اینجا ببینید. برای ویرایش‌های مدیریتی و مدیریت کاربران از بخش مدیریت Django استفاده کنید.
           </p>
         </div>
         <a
@@ -62,7 +60,7 @@ export default function AdminOverview() {
           target="_blank"
           rel="noreferrer"
         >
-          Open Django Admin <ExternalLink size={16} />
+          باز کردن مدیریت Django <ExternalLink size={16} />
         </a>
       </div>
 
@@ -82,8 +80,8 @@ export default function AdminOverview() {
         <section className="dashboard-card">
           <div className="card-heading">
             <div>
-              <p className="eyebrow">Venue governance</p>
-              <h3>Recently updated venues</h3>
+              <p className="eyebrow">سالن‌ها</p>
+              <h3>سالن‌های تازه به‌روزشده</h3>
             </div>
             <Building2 size={21} />
           </div>
@@ -93,11 +91,11 @@ export default function AdminOverview() {
                 <div>
                   <strong>{venue.name}</strong>
                   <span>
-                    {venue.city} · {venue.court_count} courts
+                    {venue.city} · {venue.court_count} زمین
                   </span>
                 </div>
                 <StatusPill status={venue.is_active ? "active" : "inactive"}>
-                  {venue.is_active ? "Live" : "Inactive"}
+                  {venue.is_active ? "فعال" : "غیرفعال"}
                 </StatusPill>
               </div>
             ))}
@@ -106,11 +104,10 @@ export default function AdminOverview() {
 
         <section className="dashboard-card admin-callout">
           <ShieldCheck size={30} />
-          <p className="eyebrow">Access boundary</p>
-          <h3>Global records stay protected.</h3>
+          <p className="eyebrow">دسترسی</p>
+          <h3>معلومات پلتفرم محافظت می‌شود</h3>
           <p>
-            This dashboard is limited to Django superusers. Venue managers only
-            see their own venue data in the manager workspace.
+            این بخش تنها برای مدیران کل است. مدیر سالن فقط معلومات سالن‌های زیر مدیریت خود را می‌بیند.
           </p>
         </section>
       </div>
@@ -118,30 +115,30 @@ export default function AdminOverview() {
       <section className="dashboard-card">
         <div className="card-heading">
           <div>
-            <p className="eyebrow">People</p>
-            <h3>Recent accounts</h3>
+            <p className="eyebrow">کاربران</p>
+            <h3>حساب‌های تازه</h3>
           </div>
           <UsersRound size={21} />
         </div>
         <label className="search-control">
-          <span className="sr-only">Search accounts</span>
+          <span className="sr-only">جست‌وجوی حساب‌ها</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search username or email"
+            placeholder="جست‌وجوی نام کاربری یا ایمیل"
           />
         </label>
         {users.isLoading ? (
-          <p className="loading-copy">Loading accounts…</p>
+          <p className="loading-copy">در حال بارگذاری حساب‌ها…</p>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Account</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Joined</th>
+                  <th>حساب</th>
+                  <th>نقش</th>
+                  <th>وضعیت</th>
+                  <th>تاریخ عضویت</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,15 +149,15 @@ export default function AdminOverview() {
                       <br />
                       <small>{user.email}</small>
                     </td>
-                    <td>{user.is_superuser ? "Superuser" : user.role}</td>
+                    <td>{user.is_superuser ? "مدیر کل" : user.role}</td>
                     <td>
                       <StatusPill
                         status={user.is_active ? "active" : "inactive"}
                       >
-                        {user.is_active ? "Active" : "Inactive"}
+                        {user.is_active ? "فعال" : "غیرفعال"}
                       </StatusPill>
                     </td>
-                    <td>{new Date(user.date_joined).toLocaleDateString()}</td>
+                    <td>{new Date(user.date_joined).toLocaleDateString("fa-AF", { timeZone: "Asia/Kabul" })}</td>
                   </tr>
                 ))}
               </tbody>

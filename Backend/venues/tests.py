@@ -41,14 +41,18 @@ class VenueAPITests(TestCase):
             slug="venue-a",
             phone_number="+93700000001",
             address="1 Main Street",
+            province="Kabul",
             city="Kabul",
+            district="District 1",
         )
         self.venue_b = Venue.objects.create(
             name="Venue B",
             slug="venue-b",
             phone_number="+93700000002",
             address="2 Main Street",
+            province="Herat",
             city="Herat",
+            district="District 2",
         )
         self.inactive_venue = Venue.objects.create(
             name="Inactive Venue",
@@ -103,6 +107,14 @@ class VenueAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["cities"], ["Herat", "Kabul"])
+
+    def test_public_location_filters_and_options(self):
+        response = self.client.get("/api/venues/?province=Kabul&city=Kabul&district=District%201")
+        self.assertEqual([item["slug"] for item in response.data["results"]], ["venue-a"])
+        self.assertEqual(response.data["results"][0]["province"], "Kabul")
+        self.assertEqual(self.client.get("/api/venues/?district=Unknown").data["count"], 0)
+        locations = self.client.get("/api/venues/locations/").data["locations"]
+        self.assertEqual(len(locations), 2)
 
     def test_manager_cannot_access_or_change_another_venue(self):
         self.authenticate(self.manager)

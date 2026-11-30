@@ -9,10 +9,13 @@ import { authService } from "../../services/authService";
 import { bookingService } from "../../services/bookingService";
 
 const requestError = (error) =>
-  error.response?.data?.error?.message || "We could not complete that request.";
+  error.response?.data?.error?.message || "درخواست انجام نشد. لطفاً دوباره تلاش کنید.";
+
+const statusLabel = (status) => ({ pending: "در انتظار", confirmed: "تأیید شده", rejected: "رد شده", cancelled: "لغو شده", completed: "تکمیل شده" })[status] || status;
 
 const formatDateTime = (value) =>
-  new Intl.DateTimeFormat(undefined, {
+  new Intl.DateTimeFormat("fa-AF", {
+    timeZone: "Asia/Kabul",
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -24,8 +27,8 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
   if (!bookings.length) {
     return (
       <EmptyState
-        title="No bookings yet"
-        copy="Choose a venue and reserve a court for your next match."
+        title="هنوز رزروی ثبت نشده است"
+        copy="یک سالن پیدا کنید و زمان بازی خود را رزرو نمایید."
       />
     );
   }
@@ -35,9 +38,9 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
       <table className="booking-table">
         <thead>
           <tr>
-            <th>Venue</th>
-            <th>Court & time</th>
-            <th>Status</th>
+            <th>سالن</th>
+            <th>زمین و زمان</th>
+            <th>وضعیت</th>
             <th />
           </tr>
         </thead>
@@ -53,18 +56,18 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
                 <small>{formatDateTime(booking.start_at)}</small>
               </td>
               <td>
-                <StatusPill status={booking.status}>{booking.status}</StatusPill>
+                <StatusPill status={booking.status}>{statusLabel(booking.status)}</StatusPill>
               </td>
               <td>
                 <div className="row-actions">
-                  <Link to={`/account/bookings/${booking.id}`}>Details</Link>
+                  <Link to={`/account/bookings/${booking.id}`}>جزئیات</Link>
                   {["pending", "confirmed"].includes(booking.status) && (
                     <button
                       className="danger"
                       disabled={cancellingId === booking.id}
                       onClick={() => onCancel(booking)}
                     >
-                      {cancellingId === booking.id ? "Cancelling…" : "Cancel"}
+                      {cancellingId === booking.id ? "در حال لغو…" : "لغو"}
                     </button>
                   )}
                 </div>
@@ -96,23 +99,23 @@ export function CustomerDashboard() {
     (booking) => new Date(booking.start_at) > new Date(),
   );
   const metrics = [
-    ["Upcoming", upcoming.length, "Future bookings", "emerald"],
+    ["آینده", upcoming.length, "رزروهای آینده", "emerald"],
     [
-      "Pending",
+      "در انتظار",
       bookings.filter((booking) => booking.status === "pending").length,
-      "Waiting for venue", 
+      "در انتظار سالن",
       "amber",
     ],
     [
-      "Confirmed",
+      "تأیید شده",
       bookings.filter((booking) => booking.status === "confirmed").length,
-      "Ready to play",
+      "آمادهٔ بازی",
       "blue",
     ],
   ];
 
   const requestCancellation = (booking) => {
-    if (window.confirm(`Cancel your booking at ${booking.venue_name}?`)) {
+    if (window.confirm(`رزرو شما در ${booking.venue_name} لغو شود؟`)) {
       cancel.mutate(booking.id);
     }
   };
@@ -121,21 +124,21 @@ export function CustomerDashboard() {
     <div className="page-shell customer-page">
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Your match days</p>
-          <h1>Booking dashboard</h1>
-          <p>Track your booking requests and confirmed court times.</p>
+          <p className="eyebrow">روزهای بازی شما</p>
+          <h1>رزروهای من</h1>
+          <p>زمان‌های رزرو شدهٔ خود را ببینید.</p>
         </div>
         <Link className="button button-primary" to="/venues">
-          Find a court
+          پیدا کردن زمین
         </Link>
       </div>
 
       {isLoading ? (
-        <p className="loading-copy">Loading your bookings…</p>
+        <p className="loading-copy">در حال بارگذاری رزروها…</p>
       ) : isError ? (
         <EmptyState
-          title="Bookings could not load"
-          copy="Refresh the page and try again."
+          title="رزروها بارگذاری نشد"
+          copy="صفحه را تازه کنید و دوباره تلاش کنید."
         />
       ) : (
         <>
@@ -154,8 +157,8 @@ export function CustomerDashboard() {
           <section className="dashboard-card recent-table">
             <div className="card-heading">
               <div>
-                <p className="eyebrow">Coming up</p>
-                <h3>Your next bookings</h3>
+                <p className="eyebrow">پیش رو</p>
+                <h3>رزروهای آیندهٔ شما</h3>
               </div>
             </div>
             <BookingRows
@@ -179,7 +182,7 @@ export function MyBookingsPage() {
   });
 
   const requestCancellation = (booking) => {
-    if (window.confirm(`Cancel your booking at ${booking.venue_name}?`)) {
+    if (window.confirm(`رزرو شما در ${booking.venue_name} لغو شود؟`)) {
       cancel.mutate(booking.id);
     }
   };
@@ -188,18 +191,18 @@ export function MyBookingsPage() {
     <div className="page-shell customer-page">
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">My bookings</p>
-          <h1>Every booking, in one place.</h1>
+          <p className="eyebrow">رزروهای من</p>
+          <h1>همهٔ رزروهای شما</h1>
         </div>
         <Link className="button button-primary" to="/venues">
-          Find a court
+          پیدا کردن زمین
         </Link>
       </div>
       <section className="dashboard-card">
         {isLoading ? (
-          <p className="loading-copy">Loading bookings…</p>
+          <p className="loading-copy">در حال بارگذاری رزروها…</p>
         ) : isError ? (
-          <EmptyState title="Bookings could not load" copy="Please try again." />
+          <EmptyState title="رزروها بارگذاری نشد" copy="لطفاً دوباره تلاش کنید." />
         ) : (
           <BookingRows
             bookings={bookings}
@@ -220,12 +223,12 @@ export function BookingDetailsPage() {
   });
 
   if (booking.isLoading) {
-    return <div className="page-shell loading-copy">Loading booking details…</div>;
+    return <div className="page-shell loading-copy">در حال بارگذاری جزئیات رزرو…</div>;
   }
   if (booking.isError) {
     return (
       <div className="page-shell">
-        <EmptyState title="Booking not found" copy="Return to your booking history." />
+        <EmptyState title="رزرو پیدا نشد" copy="به فهرست رزروهای خود برگردید." />
       </div>
     );
   }
@@ -234,29 +237,29 @@ export function BookingDetailsPage() {
   return (
     <div className="page-shell customer-page">
       <Link className="back-link" to="/account/bookings">
-        ← My bookings
+        بازگشت به رزروها
       </Link>
       <section className="dashboard-card booking-detail-card">
-        <p className="eyebrow">Booking #{item.id}</p>
+        <p className="eyebrow">رزرو شمارهٔ {item.reference}</p>
         <div className="card-heading">
           <div>
             <h1>{item.venue_name}</h1>
             <p>{item.court_name}</p>
           </div>
-          <StatusPill status={item.status}>{item.status}</StatusPill>
+          <StatusPill status={item.status}>{statusLabel(item.status)}</StatusPill>
         </div>
         <div className="booking-detail-facts">
           <span>
             <CalendarDays size={18} /> {formatDateTime(item.start_at)}
           </span>
           <span>
-            <Clock3 size={18} /> {item.duration_minutes} minutes
+            <Clock3 size={18} /> {item.duration_minutes} دقیقه
           </span>
           <span>
             <MapPin size={18} /> {item.venue_name}
           </span>
         </div>
-        {item.notes && <p className="muted">Notes: {item.notes}</p>}
+        {item.notes && <p className="muted">یادداشت: {item.notes}</p>}
       </section>
     </div>
   );
@@ -293,18 +296,18 @@ export function ProfileSettingsPage() {
   });
 
   if (profile.isLoading) {
-    return <div className="page-shell loading-copy">Loading profile…</div>;
+    return <div className="page-shell loading-copy">در حال بارگذاری حساب…</div>;
   }
   if (profile.isError) {
-    return <EmptyState title="Profile could not load" copy="Please sign in again." />;
+    return <EmptyState title="حساب بارگذاری نشد" copy="لطفاً دوباره وارد شوید." />;
   }
 
   return (
     <div className="page-shell customer-page">
       <div className="dashboard-intro">
         <div>
-          <p className="eyebrow">Account settings</p>
-          <h1>Keep your details current.</h1>
+          <p className="eyebrow">تنظیمات حساب</p>
+          <h1>معلومات حساب خود را به‌روز کنید</h1>
         </div>
         <Settings2 size={24} />
       </div>
@@ -318,17 +321,17 @@ export function ProfileSettingsPage() {
         >
           <div className="card-heading">
             <div>
-              <p className="eyebrow">Profile</p>
-              <h3>Contact details</h3>
+              <p className="eyebrow">حساب</p>
+              <h3>معلومات تماس</h3>
             </div>
           </div>
           <div className="form-grid">
             <label>
-              Username
+              نام کاربری
               <input value={profile.data.username} disabled />
             </label>
             <label>
-              Email
+              ایمیل
               <input
                 type="email"
                 value={profileDetails.email}
@@ -339,7 +342,7 @@ export function ProfileSettingsPage() {
               />
             </label>
             <label>
-              Phone number
+              شماره تماس
               <input
                 value={profileDetails.phone_number}
                 onChange={(event) =>
@@ -355,7 +358,7 @@ export function ProfileSettingsPage() {
             <p className="form-error">{requestError(updateProfile.error)}</p>
           )}
           <button className="button button-primary" disabled={updateProfile.isPending}>
-            {updateProfile.isPending ? "Saving…" : "Save profile"}
+            {updateProfile.isPending ? "در حال ذخیره…" : "ذخیره حساب"}
           </button>
         </form>
 
@@ -368,13 +371,13 @@ export function ProfileSettingsPage() {
         >
           <div className="card-heading">
             <div>
-              <p className="eyebrow">Security</p>
-              <h3>Change password</h3>
+              <p className="eyebrow">امنیت</p>
+              <h3>تغییر رمز عبور</h3>
             </div>
           </div>
           <div className="form-grid">
             <label>
-              Current password
+              رمز عبور کنونی
               <input
                 type="password"
                 autoComplete="current-password"
@@ -389,7 +392,7 @@ export function ProfileSettingsPage() {
               />
             </label>
             <label>
-              New password
+              رمز عبور تازه
               <input
                 type="password"
                 autoComplete="new-password"
@@ -402,13 +405,13 @@ export function ProfileSettingsPage() {
             </label>
           </div>
           <p className="muted">
-            Changing your password signs you out of all browser sessions.
+            با تغییر رمز عبور، از همهٔ نشست‌های مرورگر خارج می‌شوید.
           </p>
           {changePassword.isError && (
             <p className="form-error">{requestError(changePassword.error)}</p>
           )}
           <button className="button button-dark" disabled={changePassword.isPending}>
-            {changePassword.isPending ? "Updating…" : "Change password"}
+            {changePassword.isPending ? "در حال به‌روزرسانی…" : "تغییر رمز عبور"}
           </button>
         </form>
       </div>

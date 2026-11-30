@@ -39,6 +39,8 @@ class Booking(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="created_bookings",
+        blank=True,
+        null=True,
     )
     start_at = models.DateTimeField()
     end_at = models.DateTimeField()
@@ -54,12 +56,13 @@ class Booking(models.Model):
         default=BookingSource.ONLINE,
     )
     notes = models.TextField(blank=True)
+    agreed_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def clean(self):
-        if self.source == self.BookingSource.ONLINE and not self.customer_id:
-            raise ValidationError({"customer": "Online bookings require an account."})
+        if self.source == self.BookingSource.ONLINE and not (self.customer_id or (self.guest_name and self.guest_phone)):
+            raise ValidationError({"guest_name": "Guest name and phone are required."})
 
         if self.source == self.BookingSource.MANAGER:
             if not self.customer_id and not self.guest_name:
@@ -122,3 +125,63 @@ class Booking(models.Model):
             f"{customer_name} - "
             f"{self.start_at}"
         )
+
+
+class Payment(models.Model):
+    class Method(models.TextChoices):
+        CASH = "cash", "Cash"
+        BANK = "bank", "Bank"
+        OTHER = "other", "Other"
+
+    booking = models.ForeignKey(Booking, on_delete=models.PROTECT, related_name="payments")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    method = models.CharField(max_length=16, choices=Method.choices, default=Method.CASH)
+    paid_at = models.DateTimeField()
+    notes = models.CharField(max_length=500, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-paid_at", "-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="payment_positive_amount")]
+
+
+class Refund(models.Model):
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="refunds")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    refunded_at = models.DateTimeField()
+    notes = models.CharField(max_length=500)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-refunded_at", "-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="refund_positive_amount")]
+
+
+class Expense(models.Model):
+    venue = models.ForeignKey("venues.Venue", on_delete=models.PROTECT, related_name="expenses")
+    title = models.CharField(max_length=150)
+    category = models.CharField(max_length=80)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    expense_date = models.DateField()
+    description = models.TextField(blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-expense_date", "-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="expense_positive_amount")]
+
+
+class ManagementAudit(models.Model):
+    venue = models.ForeignKey("venues.Venue", on_delete=models.PROTECT, related_name="audit_events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    action = models.CharField(max_length=80)
+    target_type = models.CharField(max_length=60)
+    target_id = models.PositiveBigIntegerField()
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

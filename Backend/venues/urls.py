@@ -3,12 +3,13 @@ from django.urls import path
 from .views import (CourtDetailAPIView, CourtListCreateAPIView, ManagedVenueDetailAPIView,
                     ManagedVenueListAPIView, MembershipDetailAPIView, MembershipListCreateAPIView, ScheduleDetailAPIView,
                     ScheduleExceptionDetailAPIView, ScheduleExceptionListCreateAPIView,
-                    ScheduleListCreateAPIView, VenueCityListAPIView, VenueDetailAPIView,
+                    ScheduleListCreateAPIView, VenueCityListAPIView, VenueLocationListAPIView, VenueDetailAPIView,
                     VenueListAPIView)
 
 urlpatterns = [
     path("", VenueListAPIView.as_view(), name="venue-list"),
     path("cities/", VenueCityListAPIView.as_view(), name="venue-city-list"),
+    path("locations/", VenueLocationListAPIView.as_view(), name="venue-location-list"),
     path("manage/", ManagedVenueListAPIView.as_view(), name="managed-venue-list"),
     path("manage/<int:pk>/", ManagedVenueDetailAPIView.as_view(), name="managed-venue-detail"),
     path("manage/<int:venue_id>/courts/", CourtListCreateAPIView.as_view(), name="court-list"),

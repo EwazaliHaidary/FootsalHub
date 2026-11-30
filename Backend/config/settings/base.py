@@ -105,8 +105,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-LANGUAGE_CODE = "en-us"
-TIME_ZONE = env("DJANGO_TIME_ZONE", "UTC")
+LANGUAGE_CODE = "fa"
+TIME_ZONE = "Asia/Kabul"
 USE_I18N = True
 USE_TZ = True
 
@@ -133,6 +133,8 @@ REST_FRAMEWORK = {
         "login": env("AUTH_LOGIN_RATE", "5/minute"),
         "registration": env("AUTH_REGISTRATION_RATE", "3/hour"),
         "token_refresh": env("AUTH_TOKEN_REFRESH_RATE", "10/minute"),
+        "public_booking": env("PUBLIC_BOOKING_RATE", "5/minute"),
+        "booking_phone": env("BOOKING_PHONE_RATE", "3/hour"),
     },
     "EXCEPTION_HANDLER": "config.api.api_exception_handler",
 }

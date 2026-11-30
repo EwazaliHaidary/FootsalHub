@@ -14,25 +14,25 @@ import { useAuth } from "../hooks/useAuth";
 import { BrandMark } from "../components/ui";
 
 const managerLinks = [
-  ["Overview", "/manager", LayoutDashboard],
-  ["My venue", "/manager/venue", Building2],
-  ["Courts", "/manager/courts", UsersRound],
-  ["Schedules", "/manager/schedules", CalendarDays],
-  ["Bookings", "/manager/bookings", ClipboardList],
+  ["نمای کلی", "/manager", LayoutDashboard],
+  ["سالن من", "/manager/venue", Building2],
+  ["زمین‌ها", "/manager/courts", UsersRound],
+  ["زمان‌بندی", "/manager/schedules", CalendarDays],
+  ["رزروها", "/manager/bookings", ClipboardList],
 ];
 
 const adminLinks = [
-  ["Platform overview", "/admin", ShieldCheck],
-  ["Venues", "/admin#venues", Building2],
-  ["Users", "/admin#users", UsersRound],
-  ["Reporting", "/admin#reporting", BarChart3],
+  ["نمای پلتفرم", "/admin", ShieldCheck],
+  ["سالن‌ها", "/admin#venues", Building2],
+  ["کاربران", "/admin#users", UsersRound],
+  ["گزارش‌ها", "/admin#reporting", BarChart3],
 ];
 
 function navigationTitle(area, pathname) {
-  if (area === "admin") return "Platform control";
-  if (pathname.includes("schedules")) return "Court schedules";
-  if (pathname.includes("bookings")) return "Booking management";
-  return "Venue workspace";
+  if (area === "admin") return "مدیریت پلتفرم";
+  if (pathname.includes("schedules")) return "برنامهٔ زمین‌ها";
+  if (pathname.includes("bookings")) return "مدیریت رزروها";
+  return "مدیریت سالن";
 }
 
 export default function DashboardLayout({ area = "manager" }) {
@@ -43,13 +43,13 @@ export default function DashboardLayout({ area = "manager" }) {
   const initials = user?.username?.slice(0, 2).toUpperCase() || "FH";
 
   return (
-    <div className="dashboard-shell">
+    <div className="dashboard-shell" dir="rtl">
       <aside className="dashboard-sidebar">
         <NavLink to="/" className="dashboard-brand">
           <BrandMark />
         </NavLink>
         <p className="sidebar-label">
-          {area === "admin" ? "Platform control" : "Venue workspace"}
+          {area === "admin" ? "مدیریت پلتفرم" : "مدیریت سالن"}
         </p>
         <nav>
           {links.map(([label, href, Icon]) => (
@@ -65,7 +65,7 @@ export default function DashboardLayout({ area = "manager" }) {
         </nav>
         <div className="sidebar-bottom">
           <span>{user?.email}</span>
-          <NavLink to="/">← View public site</NavLink>
+          <NavLink to="/">بازگشت به سایت عمومی</NavLink>
         </div>
       </aside>
 
@@ -73,14 +73,14 @@ export default function DashboardLayout({ area = "manager" }) {
         <header className="dashboard-topbar">
           <div>
             <p className="eyebrow">
-              {area === "admin" ? "Super admin" : "Venue manager"}
+              {area === "admin" ? "مدیر کل" : "مدیر سالن"}
             </p>
             <h1>{title}</h1>
           </div>
           <NavLink
             className="profile-button"
             to="/account"
-            aria-label="Profile settings"
+            aria-label="تنظیمات حساب"
           >
             {initials} <ChevronDown size={15} />
           </NavLink>

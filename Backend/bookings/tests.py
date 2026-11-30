@@ -1,20 +1,22 @@
 from datetime import datetime, time, timedelta
 from threading import Barrier, Thread
 
-from django.db import IntegrityError, close_old_connections
+from django.core.cache import cache
+from django.db import close_old_connections
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from venues.models import Court, CourtSchedule, Venue, VenueMembership
+from venues.models import Court, CourtSchedule, CourtScheduleException, Venue, VenueMembership
 
 from .models import Booking
 
 
 class BookingAPITests(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.customer = User.objects.create_user(
             username="customer",
@@ -87,7 +89,7 @@ class BookingAPITests(TestCase):
 
         self.target_date = timezone.localdate() + timedelta(days=1)
         self.start_at = timezone.make_aware(
-            datetime.combine(self.target_date, time(10, 0)),
+            datetime.combine(self.target_date, time(9, 30)),
             timezone.get_current_timezone(),
         )
 
@@ -101,6 +103,8 @@ class BookingAPITests(TestCase):
             {
                 "court_id": self.court.id,
                 "start_at": (start_at or self.start_at).isoformat(),
+                "customer_name": "احمد نوری",
+                "customer_phone": "0791234567",
             },
             format="json",
         )
@@ -115,46 +119,48 @@ class BookingAPITests(TestCase):
         self.assertTrue(slots)
         self.assertEqual(slots[0]["duration_minutes"], 90)
 
-    def test_customer_can_create_pending_booking_with_fixed_duration(self):
+    def test_customer_can_create_confirmed_booking_with_fixed_duration(self):
         response = self.create_online_booking()
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         booking = Booking.objects.get()
         self.assertEqual(booking.customer, self.customer)
         self.assertEqual(booking.created_by, self.customer)
-        self.assertEqual(booking.status, Booking.Status.PENDING)
+        self.assertEqual(booking.status, Booking.Status.CONFIRMED)
         self.assertEqual(booking.source, Booking.BookingSource.ONLINE)
         self.assertEqual(booking.duration_minutes, 90)
         self.assertEqual(booking.end_at, self.start_at + timedelta(minutes=90))
+        self.assertEqual(booking.guest_phone, "+93791234567")
+        self.assertEqual(response.data["reference"], f"FH-{booking.pk:08d}")
 
-    def test_active_booking_conflict_returns_validation_error(self):
+    def test_active_booking_conflict_returns_409(self):
         first = self.create_online_booking()
         second = self.create_online_booking(customer=self.other_customer)
 
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(second.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(Booking.objects.count(), 1)
 
-    def test_manager_can_confirm_booking_but_other_venue_manager_cannot(self):
+    def test_manager_can_cancel_booking_but_other_venue_manager_cannot(self):
         create_response = self.create_online_booking()
         booking_id = create_response.data["id"]
 
         self.authenticate(self.other_manager)
         denied = self.client.post(
             f"/api/bookings/{booking_id}/status/",
-            {"status": Booking.Status.CONFIRMED},
+            {"status": Booking.Status.CANCELLED},
             format="json",
         )
         self.authenticate(self.manager)
-        confirmed = self.client.post(
+        cancelled = self.client.post(
             f"/api/bookings/{booking_id}/status/",
-            {"status": Booking.Status.CONFIRMED},
+            {"status": Booking.Status.CANCELLED},
             format="json",
         )
 
         self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(confirmed.status_code, status.HTTP_200_OK)
-        self.assertEqual(confirmed.data["status"], Booking.Status.CONFIRMED)
+        self.assertEqual(cancelled.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancelled.data["status"], Booking.Status.CANCELLED)
 
     def test_customer_cannot_confirm_own_booking_and_can_cancel_before_start(self):
         create_response = self.create_online_booking()
@@ -204,6 +210,54 @@ class BookingAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_guest_booking_and_private_details(self):
+        response = self.client.post("/api/bookings/", {
+            "court_id": self.court.id,
+            "start_at": self.start_at.isoformat(),
+            "customer_name": "مریم احمدی",
+            "customer_phone": "۰۷۹۱۲۳۴۵۶۷",
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        booking = Booking.objects.get()
+        self.assertIsNone(booking.customer)
+        self.assertIsNone(booking.created_by)
+        self.assertEqual(booking.guest_phone, "+93791234567")
+        self.assertIn(self.client.get(f"/api/bookings/{booking.id}/").status_code, (401, 403))
+        availability = self.client.get(f"/api/bookings/availability/?court_id={self.court.id}&date={self.target_date}")
+        reserved = [slot for slot in availability.data["slots"] if slot["status"] == "reserved"]
+        self.assertEqual(len(reserved), 1)
+        self.assertNotIn("guest_name", str(availability.data))
+
+    def test_exception_and_cancellation_restore_slot(self):
+        CourtScheduleException.objects.create(court=self.court, date=self.target_date, opening_time=time(9, 30), closing_time=time(12, 30))
+        response = self.create_online_booking()
+        self.assertEqual(response.status_code, 201)
+        self.authenticate(self.manager)
+        self.client.post(f"/api/bookings/{response.data['id']}/status/", {"status": "cancelled"}, format="json")
+        availability = self.client.get(f"/api/bookings/availability/?court_id={self.court.id}&date={self.target_date}")
+        self.assertEqual([slot["status"] for slot in availability.data["slots"]], ["available", "available"])
+
+    def test_phone_validation_and_ip_throttle(self):
+        payload = {"court_id": self.court.id, "start_at": self.start_at.isoformat(), "customer_name": "احمد نوری", "customer_phone": "1234"}
+        self.assertEqual(self.client.post("/api/bookings/", payload, format="json").status_code, 400)
+        for _ in range(4):
+            self.client.post("/api/bookings/", payload, format="json")
+        self.assertEqual(self.client.post("/api/bookings/", payload, format="json").status_code, 429)
+
+    def test_midnight_closing_and_invalid_court_id(self):
+        CourtScheduleException.objects.create(court=self.court, date=self.target_date, opening_time=time(6, 0), closing_time=time(0, 0))
+        availability = self.client.get(f"/api/bookings/availability/?court_id={self.court.id}&date={self.target_date}")
+        slots = availability.data["slots"]
+        self.assertEqual(len(slots), 12)
+        self.assertTrue(slots[-1]["end_at"].startswith(str(self.target_date + timedelta(days=1))))
+        invalid = self.client.post("/api/bookings/", {
+            "court_id": "bad",
+            "start_at": self.start_at.isoformat(),
+            "customer_name": "احمد نوری",
+            "customer_phone": "0791234567",
+        }, format="json")
+        self.assertEqual(invalid.status_code, 400)
+
 
 class BookingConcurrencyTests(TransactionTestCase):
     """The PostgreSQL exclusion constraint must win a simultaneous race."""
@@ -211,11 +265,7 @@ class BookingConcurrencyTests(TransactionTestCase):
     reset_sequences = True
 
     def setUp(self):
-        self.customer = User.objects.create_user(
-            username="race-customer",
-            email="race-customer@example.com",
-            password="secure-password-123",
-        )
+        cache.clear()
         self.venue = Venue.objects.create(
             name="Race Venue",
             slug="race-venue",
@@ -226,36 +276,31 @@ class BookingConcurrencyTests(TransactionTestCase):
         self.court = Court.objects.create(venue=self.venue, name="Race Court")
         target_date = timezone.localdate() + timedelta(days=2)
         self.start_at = timezone.make_aware(
-            datetime.combine(target_date, time(10, 0)),
+            datetime.combine(target_date, time(9, 30)),
             timezone.get_current_timezone(),
         )
+        CourtSchedule.objects.create(court=self.court, weekday=target_date.weekday(), opening_time=time(8, 0), closing_time=time(12, 30))
 
     def test_only_one_simultaneous_active_booking_can_be_created(self):
         barrier = Barrier(2)
         outcomes = []
 
-        def attempt_booking():
+        def attempt_booking(phone):
             close_old_connections()
             try:
                 barrier.wait(timeout=5)
-                Booking.objects.create(
-                    court_id=self.court.id,
-                    customer_id=self.customer.id,
-                    created_by_id=self.customer.id,
-                    start_at=self.start_at,
-                    end_at=self.start_at + timedelta(minutes=90),
-                    duration_minutes=90,
-                    status=Booking.Status.PENDING,
-                    source=Booking.BookingSource.ONLINE,
-                )
-                outcomes.append("created")
-            except IntegrityError:
-                outcomes.append("conflict")
+                response = APIClient().post("/api/bookings/", {
+                    "court_id": self.court.id,
+                    "start_at": self.start_at.isoformat(),
+                    "customer_name": "Concurrent Guest",
+                    "customer_phone": phone,
+                }, format="json")
+                outcomes.append(response.status_code)
             finally:
                 close_old_connections()
 
-        first = Thread(target=attempt_booking)
-        second = Thread(target=attempt_booking)
+        first = Thread(target=attempt_booking, args=("0791234567",))
+        second = Thread(target=attempt_booking, args=("0791234568",))
         first.start()
         second.start()
         first.join(timeout=10)
@@ -263,5 +308,5 @@ class BookingConcurrencyTests(TransactionTestCase):
 
         self.assertFalse(first.is_alive())
         self.assertFalse(second.is_alive())
-        self.assertCountEqual(outcomes, ["created", "conflict"])
+        self.assertCountEqual(outcomes, [201, 409])
         self.assertEqual(Booking.objects.count(), 1)

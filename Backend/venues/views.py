@@ -9,6 +9,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from .models import Court, CourtSchedule, CourtScheduleException, Venue, VenueMembership
+from .permissions import can
 from .serializers import (
     CourtScheduleExceptionSerializer,
     CourtScheduleSerializer,
@@ -33,7 +34,7 @@ STAFF_ROLES = (
 
 def managed_venues(user):
     """Return venues visible to the user through active memberships."""
-    if user.is_staff or user.is_superuser:
+    if user.is_superuser:
         return Venue.objects.all()
 
     return Venue.objects.filter(
@@ -44,20 +45,12 @@ def managed_venues(user):
 
 def can_manage_venue(user, venue):
     """Only venue owners/managers can change operational data."""
-    if user.is_staff or user.is_superuser:
-        return True
-
-    return VenueMembership.objects.filter(
-        venue=venue,
-        user=user,
-        is_active=True,
-        role__in=MANAGEMENT_ROLES,
-    ).exists()
+    return can(user, venue, "operations")
 
 
 def can_manage_memberships(user, venue, target_role=None):
     """Prevent venue roles from granting broader-than-allowed access."""
-    if user.is_staff or user.is_superuser:
+    if user.is_superuser:
         return True
 
     role = VenueMembership.objects.filter(
@@ -70,8 +63,6 @@ def can_manage_memberships(user, venue, target_role=None):
         return role in MANAGEMENT_ROLES
     if role == VenueMembership.Role.OWNER:
         return target_role != VenueMembership.Role.OWNER
-    if role == VenueMembership.Role.MANAGER:
-        return target_role in STAFF_ROLES
     return False
 
 
@@ -92,6 +83,8 @@ class VenueListAPIView(generics.ListAPIView):
         )
         search = self.request.query_params.get("search", "").strip()
         city = self.request.query_params.get("city", "").strip()
+        province = self.request.query_params.get("province", "").strip()
+        district = self.request.query_params.get("district", "").strip()
 
         if search:
             queryset = queryset.filter(
@@ -99,6 +92,10 @@ class VenueListAPIView(generics.ListAPIView):
             )
         if city:
             queryset = queryset.filter(city__iexact=city)
+        if province:
+            queryset = queryset.filter(province__iexact=province)
+        if district:
+            queryset = queryset.filter(district__iexact=district)
         return queryset
 
 
@@ -115,6 +112,16 @@ class VenueCityListAPIView(generics.GenericAPIView):
             .distinct()
         )
         return Response({"cities": list(cities)})
+
+
+class VenueLocationListAPIView(generics.GenericAPIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        locations = Venue.objects.filter(is_active=True).values(
+            "province", "city", "district"
+        ).distinct().order_by("province", "city", "district")
+        return Response({"locations": list(locations)})
 
 
 class VenueDetailAPIView(generics.RetrieveAPIView):
@@ -142,7 +149,7 @@ class ManagedVenueListAPIView(generics.ListCreateAPIView):
         return managed_venues(self.request.user)
 
     def perform_create(self, serializer):
-        if not self.request.user.is_staff:
+        if not self.request.user.is_superuser:
             raise PermissionDenied("Only platform administrators can create venues.")
         serializer.save()
 
@@ -156,7 +163,7 @@ class ManagedVenueDetailAPIView(generics.RetrieveUpdateAPIView):
         return managed_venues(self.request.user)
 
     def perform_update(self, serializer):
-        if not can_manage_venue(self.request.user, serializer.instance):
+        if not can(self.request.user, serializer.instance, "settings"):
             raise PermissionDenied()
         serializer.save()
 
@@ -176,7 +183,7 @@ class CourtListCreateAPIView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         venue = self.get_venue()
-        if not can_manage_venue(self.request.user, venue):
+        if not can(self.request.user, venue, "court"):
             raise PermissionDenied()
         serializer.save(venue=venue)
 
@@ -191,7 +198,7 @@ class CourtDetailAPIView(generics.RetrieveUpdateAPIView):
         ).prefetch_related("schedules")
 
     def perform_update(self, serializer):
-        if not can_manage_venue(self.request.user, serializer.instance.venue):
+        if not can(self.request.user, serializer.instance.venue, "court"):
             raise PermissionDenied()
         serializer.save()
 
@@ -211,7 +218,7 @@ class ScheduleListCreateAPIView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         court = self.get_court()
-        if not can_manage_venue(self.request.user, court.venue):
+        if not can(self.request.user, court.venue, "schedule"):
             raise PermissionDenied()
         if CourtSchedule.objects.filter(
             court=court,
@@ -233,7 +240,7 @@ class ScheduleDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         )
 
     def _ensure_manager(self, schedule):
-        if not can_manage_venue(self.request.user, schedule.court.venue):
+        if not can(self.request.user, schedule.court.venue, "schedule"):
             raise PermissionDenied()
 
     def perform_update(self, serializer):
@@ -260,7 +267,7 @@ class ScheduleExceptionListCreateAPIView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         court = self.get_court()
-        if not can_manage_venue(self.request.user, court.venue):
+        if not can(self.request.user, court.venue, "schedule"):
             raise PermissionDenied()
         if CourtScheduleException.objects.filter(
             court=court,
@@ -282,7 +289,7 @@ class ScheduleExceptionDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         )
 
     def _ensure_manager(self, exception):
-        if not can_manage_venue(self.request.user, exception.court.venue):
+        if not can(self.request.user, exception.court.venue, "schedule"):
             raise PermissionDenied()
 
     def perform_update(self, serializer):

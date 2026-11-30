@@ -1,404 +1,112 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Check,
-  Clock3,
-  MapPin,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Trophy,
-  UsersRound,
-} from "lucide-react";
+import { ArrowLeft, Clock3, MapPin, Phone, Search } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { venueService } from "../../services/venueService";
 import { EmptyState, SectionHeading } from "../../components/ui";
+import { venueService } from "../../services/venueService";
 
-export function VenueCard({ venue, featured = false }) {
-  return (
-    <article className={`venue-card ${featured ? "venue-card-featured" : ""}`}>
-      <div className="venue-image">
-        {venue.image ? (
-          <img src={venue.image} alt={`${venue.name} futsal court`} />
-        ) : (
-          <div className="venue-image-placeholder">FutsalHub</div>
-        )}
-        <span
-          className={venue.isActive ? "availability active" : "availability"}
-        >
-          {venue.isActive ? "Open for discovery" : "Temporarily unavailable"}
-        </span>
+function VenueCard({ venue }) {
+  const place = [venue.district, venue.city, venue.province].filter(Boolean).join("، ");
+  return <article className="venue-card">
+    <div className="venue-image">
+      {venue.image ? <img src={venue.image} alt={venue.name} loading="lazy" /> : <div className="venue-image-placeholder" aria-label="تصویر سالن موجود نیست">فوتسال هاب</div>}
+    </div>
+    <div className="venue-card-body">
+      <h3>{venue.name}</h3>
+      <p className="venue-place"><MapPin size={16} /> {place || venue.address}</p>
+      <p className="venue-description">{venue.description || venue.address}</p>
+      <p className="venue-address">{venue.address}</p>
+      <div className="venue-card-footer">
+        <span><Phone size={14} /> {venue.phone}</span>
+        <Link className="text-link" to={`/venues/${venue.slug}`}>مشاهده زمان‌های خالی <ArrowLeft size={16} /></Link>
       </div>
-      <div className="venue-card-body">
-        <div className="venue-card-title">
-          <div>
-            <h3>{venue.name}</h3>
-            <p>
-              <MapPin size={14} /> {venue.city}
-            </p>
-          </div>
-          <span className="court-count">{venue.courts.length} courts</span>
-        </div>
-        <p className="venue-description">{venue.description}</p>
-        <div className="venue-card-footer">
-          <span>{venue.phone}</span>
-          <Link to={`/venues/${venue.slug}`} className="text-link">
-            View details <ArrowRight size={16} />
-          </Link>
-        </div>
-      </div>
-    </article>
-  );
+    </div>
+  </article>;
+}
+
+function VenueResults({ venues, loading, error, limit }) {
+  if (loading) return <div className="venue-grid" aria-label="در حال بارگذاری سالن‌ها">{[1, 2, 3].map((key) => <div key={key} className="venue-skeleton" />)}</div>;
+  if (error) return <EmptyState title="دریافت سالن‌ها ممکن نشد" copy="اتصال خود را بررسی کنید و دوباره تلاش کنید." />;
+  if (!venues.length) return <EmptyState title="سالنی پیدا نشد" copy="موقعیت یا نام دیگری را امتحان کنید." />;
+  return <div className="venue-grid">{venues.slice(0, limit).map((venue) => <VenueCard key={venue.id} venue={venue} />)}</div>;
 }
 
 export function HomePage() {
-  const { data: venues = [], isLoading } = useQuery({
-    queryKey: ["venues"],
-    queryFn: venueService.getAll,
-  });
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const query = searchParams.get("q") || "";
+  const { data: venues = [], isLoading, isError } = useQuery({ queryKey: ["featured-venues"], queryFn: () => venueService.getAll() });
+  const { data: locations = [] } = useQuery({ queryKey: ["venue-locations"], queryFn: venueService.locations });
+  const cities = [...new Set(locations.map((item) => item.city).filter(Boolean))];
   const submitSearch = (event) => {
     event.preventDefault();
-    const input = new FormData(event.currentTarget).get("query");
-    navigate(`/venues${input ? `?q=${encodeURIComponent(input)}` : ""}`);
+    const form = new FormData(event.currentTarget);
+    const query = form.get("query")?.trim();
+    const city = form.get("city");
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (city) params.set("city", city);
+    navigate(params.size ? `/venues?${params}` : "/venues");
   };
-  return (
-    <>
-      <section className="hero-section">
-        <div className="hero-copy">
-          <p className="eyebrow light">
-            <Sparkles size={14} /> Local football, raised
-          </p>
-          <h1>
-            Your next great game
-            <br />
-            <em>starts here.</em>
-          </h1>
-          <p>
-            Find considered futsal venues, choose the right court, and organise
-            play in minutes—not message threads.
-          </p>
-          <form className="hero-search" onSubmit={submitSearch}>
-            <Search size={20} />
-            <input
-              name="query"
-              defaultValue={query}
-              placeholder="Search a venue or city"
-              aria-label="Search a venue or city"
-            />
-            <button className="button button-primary" type="submit">
-              Explore venues <ArrowRight size={17} />
-            </button>
-          </form>
-          <div className="hero-proof">
-            <span>
-              <strong>Live slots</strong> court-specific availability
-            </span>
-            <span>
-              <strong>Secure accounts</strong> protected browser sessions
-            </span>
-            <span>
-              <strong>Clear status</strong> booking updates in one place
-            </span>
-          </div>
-        </div>
-        <div className="hero-visual">
-          <div className="hero-orbit orbit-one" />
-          <div className="hero-orbit orbit-two" />
-          <img
-            src="https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=1400&q=90"
-            alt="Players on an illuminated futsal pitch"
-          />
-          <div className="hero-float-card">
-            <span className="pulse-dot" />{" "}
-            <div>
-              <strong>Tonight, made simple</strong>
-              <small>Choose a court that fits your team</small>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className="section section-soft">
-        <SectionHeading
-          eyebrow="Made for match days"
-          title="The right venue is closer than you think."
-          copy="A curated starting point for your next five-a-side game."
-          action={
-            <Link className="text-link" to="/venues">
-              Browse all venues <ArrowRight size={16} />
-            </Link>
-          }
-        />
-        <div className="venue-grid">
-          {isLoading ? (
-            <p className="loading-copy">Finding great pitches…</p>
-          ) : (
-            venues
-              .filter((venue) => venue.isActive)
-              .slice(0, 3)
-              .map((venue) => (
-                <VenueCard key={venue.id} venue={venue} featured />
-              ))
-          )}
-        </div>
-      </section>
-      <section className="section how-section">
-        <div className="how-intro">
-          <p className="eyebrow">A clearer way to play</p>
-          <h2>From idea to kickoff in three simple moves.</h2>
-          <p>
-            FutsalHub keeps the details visible: court type, local availability,
-            duration, and venue information.
-          </p>
-          <Link className="button button-dark" to="/how-it-works">
-            See how it works <ArrowRight size={17} />
-          </Link>
-        </div>
-        <div className="steps-list">
-          {[
-            [
-              "01",
-              "Discover your place",
-              "Compare venues, courts, and the details your team actually cares about.",
-              MapPin,
-            ],
-            [
-              "02",
-              "Choose your time",
-              "See only the available slots for the court and date you select.",
-              Clock3,
-            ],
-            [
-              "03",
-              "Arrive ready to play",
-              "Review the booking, share it with your team, and take the pitch.",
-              Trophy,
-            ],
-          ].map(([number, title, copy, Icon]) => (
-            <article key={number} className="step-card">
-              <span>{number}</span>
-              <Icon size={26} />
-              <h3>{title}</h3>
-              <p>{copy}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="section benefits-section">
-        <div className="benefit-visual">
-          <div className="pitch-lines" />
-          <div className="benefit-note">
-            <UsersRound size={20} />
-            <strong>Built around your team</strong>
-            <span>Share a clear plan, not a dozen messages.</span>
-          </div>
-        </div>
-        <div className="benefit-copy">
-          <p className="eyebrow">Play better together</p>
-          <h2>
-            Less coordination.
-            <br />
-            More football.
-          </h2>
-          <p>
-            Every part of FutsalHub is designed to remove friction from local
-            sport—from finding a court to managing a venue.
-          </p>
-          <ul>
-            <li>
-              <Check size={18} /> Court-specific time availability
-            </li>
-            <li>
-              <Check size={18} /> Clear venue and contact details
-            </li>
-            <li>
-              <Check size={18} /> Flexible durations set by each venue
-            </li>
-          </ul>
-        </div>
-      </section>
-      <section className="section testimonials-section">
-        <SectionHeading
-          eyebrow="Built for match day"
-          title="Everything you need to make a good plan."
-          copy="Discover venues, request an open court, and follow the booking status without leaving FutsalHub."
-        />
-        <div className="testimonial-grid">
-          <article>
-            <Clock3 size={22} />
-            <h3>Live availability</h3>
-            <p>Available starts respect the court’s weekly hours, exceptions, and active bookings.</p>
-          </article>
-          <article>
-            <Check size={22} />
-            <h3>Clear confirmation</h3>
-            <p>Online requests remain visible in your account until the venue confirms or declines them.</p>
-          </article>
-          <article>
-            <MapPin size={22} />
-            <h3>Venue details</h3>
-            <p>See court information, location, and direct venue contact details before you book.</p>
-          </article>
-        </div>
-      </section>
-      <section className="cta-section">
-        <div>
-          <p className="eyebrow light">Ready when your team is</p>
-          <h2>
-            Make the next game
-            <br />
-            the easy one.
-          </h2>
-        </div>
-        <Link className="button button-light" to="/venues">
-          Find a venue <ArrowRight size={17} />
-        </Link>
-      </section>
-    </>
-  );
+  return <>
+    <section className="hero-section">
+      <div className="hero-copy">
+        <p className="eyebrow light">فوتسال هاب · رزرو آسان زمین</p>
+        <h1>زمین فوتسال موردنظر خود را <em>پیدا کنید</em></h1>
+        <p>سالن‌های نزدیک خود را ببینید، زمان خالی را انتخاب کنید و تنها با نام و شماره تماس رزرو نمایید.</p>
+        <form className="hero-search" onSubmit={submitSearch} role="search">
+          <Search size={20} />
+          <input name="query" aria-label="نام سالن یا شهر" placeholder="نام سالن یا شهر را بنویسید" />
+          <label className="sr-only" htmlFor="hero-city">موقعیت خود را انتخاب کنید</label>
+          <select id="hero-city" name="city" defaultValue="" aria-label="موقعیت خود را انتخاب کنید"><option value="">همه شهرها</option>{cities.map((city) => <option key={city} value={city}>{city}</option>)}</select>
+          <button className="button button-primary" type="submit">جست‌وجوی سالن‌ها <ArrowLeft size={17} /></button>
+        </form>
+        <div className="hero-proof"><span><strong>۹۰ دقیقه بازی</strong> زمان‌های روشن و مشخص</span><span><strong>بدون حساب کاربری</strong> رزرو تنها با نام و شماره تماس</span></div>
+      </div>
+      <div className="hero-visual"><img src="/futsal-hero.webp" alt="زمین فوتسال" /></div>
+    </section>
+    <section className="section section-soft">
+      <SectionHeading eyebrow="سالن‌های فوتسال" title="همین حالا زمان بازی خود را رزرو کنید" copy="سالن‌های فعال را بررسی کنید و زمان مناسب خود را بیابید." action={<Link className="text-link" to="/venues">مشاهده همه سالن‌ها <ArrowLeft size={16} /></Link>} />
+      <VenueResults venues={venues} loading={isLoading} error={isError} limit={3} />
+    </section>
+    <section className="section how-section">
+      <div className="how-intro"><p className="eyebrow">چگونه کار می‌کند؟</p><h2>از پیدا کردن زمین تا آغاز بازی</h2><p>همه چیز در سه گام ساده انجام می‌شود.</p><Link className="button button-dark" to="/venues">پیدا کردن سالن <ArrowLeft size={17} /></Link></div>
+      <div className="steps-list">
+        {[["۰۱", "موقعیت خود را انتخاب کنید", "استان، شهر یا ساحهٔ دلخواه را انتخاب کنید.", MapPin], ["۰۲", "زمان خالی را ببینید", "زمین و تاریخ را انتخاب کنید و زمان‌های ۹۰ دقیقه‌ای را بررسی نمایید.", Clock3], ["۰۳", "رزرو را ثبت کنید", "نام و شماره تماس خود را بنویسید و تأیید رزرو را بگیرید.", Phone]].map(([number, title, copy, Icon]) => <div className="step-card" key={number}><span>{number}</span><Icon size={24} /><h3>{title}</h3><p>{copy}</p></div>)}
+      </div>
+    </section>
+  </>;
 }
 
 export function ExploreVenuesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const query = searchParams.get("q") || "";
-  const city = searchParams.get("city") || "all";
-  const sort = searchParams.get("sort") || "featured";
-  const {
-    data: venues = [],
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ["venues", query, city],
-    queryFn: () =>
-      venueService.getAll({
-        ...(query ? { search: query } : {}),
-        ...(city !== "all" ? { city } : {}),
-      }),
-  });
-  const { data: cities = [] } = useQuery({
-    queryKey: ["venue-cities"],
-    queryFn: venueService.cities,
-  });
+  const [params, setParams] = useSearchParams();
+  const filters = { search: params.get("q") || "", province: params.get("province") || "", city: params.get("city") || "", district: params.get("district") || "" };
+  const { data: venues = [], isLoading, isError } = useQuery({ queryKey: ["venues", filters.search, filters.province, filters.city, filters.district], queryFn: () => venueService.getAll(Object.fromEntries(Object.entries(filters).filter(([, value]) => value))) });
+  const { data: locations = [] } = useQuery({ queryKey: ["venue-locations"], queryFn: venueService.locations });
+  const options = (field, matching) => [...new Set(locations.filter(matching).map((item) => item[field]).filter(Boolean))];
   const setFilter = (key, value) => {
-    const next = new URLSearchParams(searchParams);
-    value && value !== "all" ? next.set(key, value) : next.delete(key);
-    setSearchParams(next);
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value); else next.delete(key);
+    if (key === "province") { next.delete("city"); next.delete("district"); }
+    if (key === "city") next.delete("district");
+    setParams(next);
   };
-  const filtered = venues
-    .filter(
-      (venue) =>
-        `${venue.name} ${venue.city}`
-          .toLowerCase()
-          .includes(query.toLowerCase()) &&
-        (city === "all" || venue.city === city),
-    )
-    .sort((a, b) =>
-      sort === "name"
-        ? a.name.localeCompare(b.name)
-        : Number(b.isActive) - Number(a.isActive),
-    );
-  return (
-    <div className="page-shell">
-      <section className="page-hero">
-        <p className="eyebrow">Explore venues</p>
-        <h1>
-          Find a pitch worth
-          <br />
-          <em>showing up for.</em>
-        </h1>
-        <p>Search and compare local courts before you commit the group chat.</p>
-      </section>
-      <section className="listing-toolbar">
-        <label className="search-control">
-          <Search size={18} />
-          <input
-            value={query}
-            onChange={(event) => setFilter("q", event.target.value)}
-            placeholder="Venue name or city"
-          />
-        </label>
-        <label className="select-control">
-          <MapPin size={17} />
-          <select
-            value={city}
-            onChange={(event) => setFilter("city", event.target.value)}
-          >
-            <option value="all">All cities</option>
-            {cities.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="select-control">
-          <SlidersHorizontal size={17} />
-          <select
-            value={sort}
-            onChange={(event) => setFilter("sort", event.target.value)}
-          >
-            <option value="featured">Recommended</option>
-            <option value="name">Name A–Z</option>
-          </select>
-        </label>
-      </section>
-      <div className="listing-meta">
-        <span>
-          {filtered.length} venue{filtered.length !== 1 ? "s" : ""} found
-        </span>
-        <span>Live court and venue data.</span>
-      </div>
-      {isLoading && <p className="loading-copy">Loading venues…</p>}
-      {isError && (
-        <EmptyState
-          title="We could not load venues"
-          copy="Please try again shortly."
-        />
-      )}
-      {!isLoading &&
-        !isError &&
-        (filtered.length ? (
-          <div className="venue-grid listing-grid">
-            {filtered.map((venue) => (
-              <VenueCard key={venue.id} venue={venue} />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title="No venues match that search"
-            copy="Try another city or clear the search."
-          />
-        ))}
+  return <div className="page-shell">
+    <section className="page-hero"><p className="eyebrow">جست‌وجوی سالن‌ها</p><h1>زمین مناسب بازی خود را پیدا کنید</h1><p>موقعیت خود را انتخاب کنید و سالن‌های فعال را ببینید.</p></section>
+    <div className="listing-toolbar">
+      <label className="search-control"><Search size={18} /><input value={filters.search} onChange={(event) => setFilter("q", event.target.value)} placeholder="نام سالن یا شهر" aria-label="جست‌وجوی نام سالن" /></label>
+      <label className="select-control"><span>استان</span><select value={filters.province} onChange={(event) => setFilter("province", event.target.value)}><option value="">همه استان‌ها</option>{options("province", () => true).map((value) => <option key={value}>{value}</option>)}</select></label>
+      <label className="select-control"><span>شهر</span><select value={filters.city} onChange={(event) => setFilter("city", event.target.value)}><option value="">همه شهرها</option>{options("city", (item) => !filters.province || item.province === filters.province).map((value) => <option key={value}>{value}</option>)}</select></label>
+      <label className="select-control"><span>ساحه</span><select value={filters.district} onChange={(event) => setFilter("district", event.target.value)}><option value="">همه ساحه‌ها</option>{options("district", (item) => (!filters.province || item.province === filters.province) && (!filters.city || item.city === filters.city)).map((value) => <option key={value}>{value}</option>)}</select></label>
     </div>
-  );
+    <div className="listing-meta"><span>{venues.length.toLocaleString("fa-AF")} سالن پیدا شد</span><button type="button" className="text-link clear-filters" onClick={() => setParams({})}>پاک کردن فیلترها</button></div>
+    <VenueResults venues={venues} loading={isLoading} error={isError} />
+  </div>;
 }
 
 export function InfoPage({ type }) {
-  const pages = {
-    "how-it-works": [
-      "How it works",
-      "A calmer booking flow for players and better visibility for venues.",
-      "Every available time is calculated for the exact court and date selected, including schedule exceptions and existing active bookings.",
-    ],
-    about: [
-      "About FutsalHub",
-      "A better local football ritual starts with a better first step.",
-      "FutsalHub connects players and venue operators through an elegant, practical booking experience.",
-    ],
-    contact: [
-      "Contact",
-      "Questions, partnership ideas, or venue enquiries?",
-      "Each venue page includes current location and contact details so you can reach the operator directly.",
-    ],
+  const content = {
+    "how-it-works": ["چگونه رزرو کنیم؟", "سالن و زمین را انتخاب کنید، زمان خالی را ببینید و با نام و شماره تماس رزرو نمایید."],
+    about: ["درباره فوتسال هاب", "فوتسال هاب یافتن و رزرو زمین فوتسال را برای همه آسان می‌سازد."],
+    contact: ["تماس با ما", "برای پرسش دربارهٔ یک سالن، شماره تماس آن را در صفحهٔ سالن ببینید."],
   };
-  const [eyebrow, title, copy] = pages[type];
-  return (
-    <section className="info-page">
-      <p className="eyebrow">{eyebrow}</p>
-      <h1>{title}</h1>
-      <p>{copy}</p>
-    </section>
-  );
+  const [title, copy] = content[type];
+  return <section className="info-page"><h1>{title}</h1><p>{copy}</p><Link className="button button-primary" to="/venues">مشاهده سالن‌ها</Link></section>;
 }

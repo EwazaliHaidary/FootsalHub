@@ -16,6 +16,10 @@ const lazyNamed = (loader, name) =>
 const AdminOverview = lazy(() => import("./pages/admin/AdminOverview"));
 const AuthPage = lazy(() => import("./pages/auth/AuthPage"));
 const BookingPage = lazy(() => import("./pages/customer/BookingPage"));
+const BookingConfirmationPage = lazyNamed(
+  () => import("./pages/customer/BookingPage"),
+  "BookingConfirmationPage",
+);
 const BookingDetailsPage = lazyNamed(
   () => import("./pages/customer/CustomerPages"),
   "BookingDetailsPage",
@@ -81,7 +85,7 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Suspense
-            fallback={<div className="route-loading">Loading FutsalHub…</div>}
+            fallback={<div className="route-loading">در حال بارگذاری فوتسال هاب…</div>}
           >
             <Routes>
               <Route element={<PublicLayout />}>
@@ -89,6 +93,7 @@ export default function App() {
                 <Route path="venues" element={<ExploreVenuesPage />} />
                 <Route path="venues/:slug" element={<VenueDetailsPage />} />
                 <Route path="book/:slug" element={<BookingPage />} />
+                <Route path="booking-confirmed" element={<BookingConfirmationPage />} />
                 <Route
                   path="how-it-works"
                   element={<InfoPage type="how-it-works" />}

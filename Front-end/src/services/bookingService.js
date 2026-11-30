@@ -9,7 +9,7 @@ export const bookingService = {
       .get("/bookings/availability/", {
         params: { court_id: courtId, date },
       })
-      .then((response) => response.data.available_slots),
+      .then((response) => response.data.slots),
 
   create: (payload) =>
     apiClient.post("/bookings/", payload).then((response) => response.data),

@@ -1,246 +1,79 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  CalendarDays,
-  CheckCircle2,
-  ChevronRight,
-  Clock3,
-  MapPin,
-} from "lucide-react";
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, MapPin, Phone } from "lucide-react";
 import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { z } from "zod";
 import { EmptyState } from "../../components/ui";
-import { useAuth } from "../../hooks/useAuth";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
 
-const errorMessage = (error) =>
-  error.response?.data?.error?.message ||
-  "We could not create that booking. Please try another slot.";
-const timeLabel = (value) =>
-  new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+const kabultoday = () => {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+};
+const dateLabel = (value) => value ? new Intl.DateTimeFormat("fa-AF", { timeZone: "Asia/Kabul", calendar: "gregory", year: "numeric", month: "long", day: "numeric" }).format(new Date(`${value}T00:00:00Z`)) : "تاریخ را انتخاب کنید";
+const timeLabel = (value) => value ? new Intl.DateTimeFormat("fa-AF", { timeZone: "Asia/Kabul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value)) : "";
+const localDigits = (value) => value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10));
+const schema = z.object({
+  customer_name: z.string().trim().min(2, "نام و تخلص را وارد کنید.").max(150, "نام بیش از حد طولانی است."),
+  customer_phone: z.string().trim().refine((value) => /^(?:\+?93|0093|0)7\d{8}$/.test(localDigits(value).replace(/[\s()-]/g, "")), "شماره تماس افغانستان معتبر نیست."),
+});
+const conflictMessage = "متأسفانه این زمان توسط شخص دیگری رزرو شده است. لطفاً زمان دیگری را انتخاب کنید.";
+const requestError = (error) => {
+  if (error.response?.status === 409) return conflictMessage;
+  if (error.response?.status === 429) return "تعداد درخواست‌های شما بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.";
+  return error.response?.data?.error?.message || "ارتباط با سرور برقرار نشد. لطفاً دوباره تلاش کنید.";
+};
 
 export default function BookingPage() {
   const { slug } = useParams();
-  const [searchParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { data: venue, isLoading } = useQuery({
-    queryKey: ["venue", slug],
-    queryFn: () => venueService.getBySlug(slug),
-  });
-  const [courtId, setCourtId] = useState(
-    Number(searchParams.get("court")) || null,
-  );
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const queryClient = useQueryClient();
+  const [selectedCourt, setSelectedCourt] = useState(Number(params.get("court")) || null);
+  const [date, setDate] = useState(kabultoday);
   const [slot, setSlot] = useState(null);
-  const [created, setCreated] = useState(null);
+  const { register, handleSubmit, setError, clearErrors, formState: { errors } } = useForm();
+  const { data: venue, isLoading, isError } = useQuery({ queryKey: ["venue", slug], queryFn: () => venueService.getBySlug(slug) });
+  const courtId = selectedCourt || (venue?.courts.length === 1 ? venue.courts[0].id : null);
   const court = venue?.courts.find((item) => item.id === courtId);
-  const {
-    data: slots = [],
-    isLoading: slotsLoading,
-    isError: slotsError,
-  } = useQuery({
-    queryKey: ["availability", courtId, date],
-    queryFn: () => bookingService.availability(courtId, date),
-    enabled: Boolean(courtId && date),
-  });
+  const { data: slots = [], isLoading: slotsLoading, isError: slotsError, refetch } = useQuery({ queryKey: ["availability", courtId, date], queryFn: () => bookingService.availability(courtId, date), enabled: Boolean(court && date), staleTime: 0 });
   const createBooking = useMutation({
     mutationFn: bookingService.create,
-    onSuccess: setCreated,
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["availability", courtId, date] });
+      navigate("/booking-confirmed", { state: { booking: result }, replace: true });
+    },
+    onError: (error) => { if (error.response?.status === 409) { setSlot(null); queryClient.invalidateQueries({ queryKey: ["availability", courtId, date] }); } },
   });
-  const selectCourt = (id) => {
-    setCourtId(id);
-    setSlot(null);
-  };
-  const submit = () => {
-    if (!user) {
-      navigate("/login", {
-        state: {
-          from: { pathname: `/book/${slug}`, search: `?court=${courtId}` },
-        },
-      });
+  const submit = (form) => {
+    if (createBooking.isPending || !court || !slot) return;
+    const parsed = schema.safeParse(form);
+    if (!parsed.success) {
+      parsed.error.issues.forEach((issue) => setError(issue.path[0], { message: issue.message }));
       return;
     }
-    if (slot) createBooking.mutate({ court_id: courtId, start_at: slot });
+    createBooking.mutate({ court_id: court.id, start_at: slot.start_at, ...parsed.data });
   };
-  if (isLoading)
-    return <div className="page-shell loading-copy">Preparing booking…</div>;
-  if (!venue)
-    return (
-      <div className="page-shell">
-        <EmptyState
-          title="Venue not found"
-          copy="Return to explore venues and choose a court."
-        />
-      </div>
-    );
-  if (created)
-    return (
-      <section className="booking-success">
-        <CheckCircle2 size={54} />
-        <p className="eyebrow">Booking requested</p>
-        <h2>Your court is awaiting confirmation.</h2>
-        <p>
-          {created.court_name} at {created.venue_name} ·{" "}
-          {new Date(created.start_at).toLocaleString()}
-        </p>
-        <p className="muted">
-          You can review this request and its status in your booking dashboard.
-        </p>
-        <div className="booking-success-actions">
-          <Link className="button button-primary" to="/account/bookings">
-            View my bookings <ChevronRight size={17} />
-          </Link>
-          <Link className="text-link" to="/venues">
-            Explore more venues
-          </Link>
-        </div>
-      </section>
-    );
-  return (
-    <div className="booking-page">
-      <div className="booking-heading">
-        <Link to={`/venues/${slug}`}>← Back to venue</Link>
-        <p className="eyebrow">Live booking</p>
-        <h1>
-          Choose a court, then
-          <br />
-          <em>make it yours.</em>
-        </h1>
-        <p>
-          Available times update for the exact court, date, schedule and
-          existing bookings.
-        </p>
-      </div>
-      <div className="booking-grid">
-        <section className="booking-steps">
-          <div className="booking-step">
-            <span>1</span>
-            <div>
-              <p className="step-label">Select a court</p>
-              <div className="court-select-grid">
-                {venue.courts.map((item) => (
-                  <button
-                    key={item.id}
-                    className={`court-choice ${courtId === item.id ? "selected" : ""}`}
-                    disabled={!item.isActive}
-                    onClick={() => selectCourt(item.id)}
-                  >
-                    <strong>{item.name}</strong>
-                    <small>
-                      {item.duration} min ·{" "}
-                      {item.isActive ? "Available" : "Unavailable"}
-                    </small>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="booking-step">
-            <span>2</span>
-            <div>
-              <p className="step-label">Pick a date</p>
-              <input
-                aria-label="Booking date"
-                type="date"
-                min={new Date().toISOString().slice(0, 10)}
-                value={date}
-                onChange={(event) => {
-                  setDate(event.target.value);
-                  setSlot(null);
-                }}
-              />
-            </div>
-          </div>
-          <div className="booking-step">
-            <span>3</span>
-            <div>
-              <p className="step-label">Choose an available time</p>
-              {!court ? (
-                <p className="muted">
-                  Choose a court first to see its availability.
-                </p>
-              ) : slotsLoading ? (
-                <p className="loading-copy">Checking availability…</p>
-              ) : slotsError ? (
-                <EmptyState
-                  title="Availability could not load"
-                  copy="Please choose another date or try again."
-                />
-              ) : slots.length ? (
-                <div className="slot-grid">
-                  {slots.map((item) => (
-                    <button
-                      key={item.start_at}
-                      className={
-                        slot === item.start_at
-                          ? "slot-choice selected"
-                          : "slot-choice"
-                      }
-                      onClick={() => setSlot(item.start_at)}
-                    >
-                      {timeLabel(item.start_at)}
-                      <small>{item.duration_minutes} min</small>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title="No slots are available"
-                  copy="Try another date or court."
-                />
-              )}
-            </div>
-          </div>
-        </section>
-        <aside className="booking-summary">
-          <p className="eyebrow">Your selection</p>
-          <h2>{venue.name}</h2>
-          <div className="summary-line">
-            <MapPin size={17} />
-            <span>{venue.city}</span>
-          </div>
-          <div className="summary-line">
-            <CalendarDays size={17} />
-            <span>{date || "Choose a date"}</span>
-          </div>
-          <div className="summary-line">
-            <Clock3 size={17} />
-            <span>
-              {slot ? timeLabel(slot) : "Choose a time"}
-              {court ? ` · ${court.duration} min` : ""}
-            </span>
-          </div>
-          <hr />
-          <div className="summary-court">
-            <span>Court</span>
-            <strong>{court?.name || "Not selected"}</strong>
-          </div>
-          {createBooking.isError && (
-            <p className="form-error">{errorMessage(createBooking.error)}</p>
-          )}
-          <button
-            className="button button-primary button-full"
-            disabled={!slot || createBooking.isPending}
-            onClick={submit}
-          >
-            {createBooking.isPending
-              ? "Creating booking…"
-              : user
-                ? "Request booking"
-                : "Sign in to book"}{" "}
-            <ChevronRight size={17} />
-          </button>
-        </aside>
-      </div>
-    </div>
-  );
+  if (isLoading) return <div className="page-shell loading-copy">در حال آماده‌سازی رزرو…</div>;
+  if (isError || !venue) return <div className="page-shell"><EmptyState title="سالن پیدا نشد" copy="لطفاً سالن دیگری را انتخاب کنید." /></div>;
+  return <div className="booking-page">
+    <div className="booking-heading"><Link className="back-link" to={`/venues/${slug}`}>بازگشت به سالن <ArrowLeft size={16} /></Link><p className="eyebrow">رزرو زمین</p><h1>زمان بازی خود را انتخاب کنید</h1><p>زمین و تاریخ را انتخاب کنید. هر نوبت ۹۰ دقیقه است.</p></div>
+    <div className="booking-grid"><section className="booking-steps">
+      <div className="booking-step"><span>۱</span><div><p className="step-label">زمین بازی</p><div className="court-select-grid">{venue.courts.map((item) => <button type="button" key={item.id} className={`court-choice ${courtId === item.id ? "selected" : ""}`} onClick={() => { setSelectedCourt(item.id); setSlot(null); createBooking.reset(); }} aria-pressed={courtId === item.id}><strong>{item.name}</strong><small>۹۰ دقیقه</small></button>)}</div>{!venue.courts.length && <p className="muted">زمین فعالی موجود نیست.</p>}</div></div>
+      <div className="booking-step"><span>۲</span><div><label className="step-label" htmlFor="booking-date">تاریخ بازی</label><input id="booking-date" type="date" min={kabultoday()} value={date} onChange={(event) => { setDate(event.target.value); setSlot(null); createBooking.reset(); }} /><p className="muted">{dateLabel(date)}</p></div></div>
+      <div className="booking-step"><span>۳</span><div><p className="step-label">زمان بازی</p>{!court ? <p className="muted">نخست زمین بازی را انتخاب کنید.</p> : slotsLoading ? <p className="loading-copy">در حال بررسی زمان‌ها…</p> : slotsError ? <><EmptyState title="زمان‌ها بارگذاری نشد" copy="دوباره تلاش کنید." /><button className="text-link" type="button" onClick={() => refetch()}>تلاش دوباره</button></> : slots.length ? <div className="slot-grid">{slots.map((item) => <button type="button" key={item.start_at} className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`} disabled={item.status !== "available"} onClick={() => { setSlot(item); createBooking.reset(); }} aria-pressed={slot?.start_at === item.start_at}><strong>{timeLabel(item.start_at)} – {timeLabel(item.end_at)}</strong><small>{slot?.start_at === item.start_at ? "انتخاب شده" : item.status === "available" ? "خالی" : item.status === "reserved" ? "رزرو شده" : "زمان گذشته"}</small></button>)}</div> : <EmptyState title="زمانی موجود نیست" copy="زمین بسته است یا در این تاریخ زمان خالی ندارد." />}</div></div>
+    </section><aside className="booking-summary"><p className="eyebrow">خلاصه رزرو</p><h2>{venue.name}</h2><div className="summary-line"><MapPin size={17} /> {[venue.district, venue.city, venue.province].filter(Boolean).join("، ")}</div><div className="summary-line"><CalendarDays size={17} /> {dateLabel(date)}</div><div className="summary-line"><Clock3 size={17} /> {slot ? `${timeLabel(slot.start_at)} – ${timeLabel(slot.end_at)}` : "زمان را انتخاب کنید"}</div><div className="summary-court"><span>زمین</span><strong>{court?.name || "انتخاب نشده"}</strong></div><hr />
+      <form onSubmit={handleSubmit(submit)} noValidate><label htmlFor="customer-name">نام و تخلص</label><input id="customer-name" autoComplete="name" {...register("customer_name", { onChange: () => clearErrors("customer_name") })} aria-invalid={Boolean(errors.customer_name)} /><p className="form-error">{errors.customer_name?.message}</p><label htmlFor="customer-phone">شماره تماس</label><input id="customer-phone" type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="۰۷۰۰۰۰۰۰۰۰" {...register("customer_phone", { onChange: () => clearErrors("customer_phone") })} aria-invalid={Boolean(errors.customer_phone)} /><p className="form-error">{errors.customer_phone?.message}</p>{createBooking.isError && <p className="form-error" role="alert">{requestError(createBooking.error)}</p>}<button className="button button-primary button-full" type="submit" disabled={!slot || createBooking.isPending}>{createBooking.isPending ? "در حال ثبت رزرو…" : "ثبت رزرو"} <ArrowLeft size={17} /></button></form>
+    </aside></div>
+  </div>;
+}
+
+export function BookingConfirmationPage() {
+  const booking = useLocation().state?.booking;
+  if (!booking) return <div className="page-shell"><EmptyState title="معلومات رزرو در این صفحه موجود نیست" copy="برای رزرو تازه، سالن‌های فوتسال را ببینید." /><Link className="button button-primary" to="/venues">مشاهده سالن‌ها</Link></div>;
+  const bookingDate = new Intl.DateTimeFormat("fa-AF", { timeZone: "Asia/Kabul", calendar: "gregory", year: "numeric", month: "long", day: "numeric" }).format(new Date(booking.start_at));
+  return <section className="booking-success"><CheckCircle2 size={54} /><h1>رزرو شما موفقانه ثبت شد</h1><p>شماره مرجع: <strong dir="ltr">{booking.reference}</strong></p><dl><div><dt>نام و تخلص</dt><dd>{booking.customer_name}</dd></div><div><dt>شماره تماس</dt><dd dir="ltr">{booking.guest_phone}</dd></div><div><dt>سالن</dt><dd>{booking.venue_name}</dd></div><div><dt>زمین</dt><dd>{booking.court_name}</dd></div><div><dt>تاریخ</dt><dd>{bookingDate}</dd></div><div><dt>زمان</dt><dd>{timeLabel(booking.start_at)} – {timeLabel(booking.end_at)}</dd></div><div><dt>شماره سالن</dt><dd><a href={`tel:${booking.venue_phone}`}><Phone size={15} /> {booking.venue_phone}</a></dd></div></dl><Link className="button button-primary" to="/venues">مشاهده سالن‌های دیگر <ArrowLeft size={16} /></Link></section>;
 }

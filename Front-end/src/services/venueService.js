@@ -31,11 +31,16 @@ const uploadConfig = (payload) =>
     : undefined;
 
 export const venueService = {
-  getAll: (params = {}) =>
-    apiClient
-      .get("/venues/", { params })
-      .then(asList)
-      .then((venues) => venues.map(normalizeVenue)),
+  getAll: async (params = {}) => {
+    const venues = [];
+    let next = "/venues/";
+    while (next) {
+      const response = await apiClient.get(next, { params: next === "/venues/" ? params : undefined });
+      venues.push(...asList(response));
+      next = response.data.next;
+    }
+    return venues.map(normalizeVenue);
+  },
 
   getBySlug: (slug) =>
     apiClient
@@ -44,6 +49,9 @@ export const venueService = {
 
   cities: () =>
     apiClient.get("/venues/cities/").then((response) => response.data.cities),
+
+  locations: () =>
+    apiClient.get("/venues/locations/").then((response) => response.data.locations),
 
   managed: () => apiClient.get("/venues/manage/").then(asList),
 
