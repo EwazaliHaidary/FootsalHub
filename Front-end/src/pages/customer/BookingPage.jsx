@@ -97,7 +97,7 @@ export default function BookingPage() {
   );
   const [date, setDate] = useState(kabultoday);
   const [slot, setSlot] = useState(null);
-  const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: androidClient && !demoClient && Boolean(user) });
+  const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: !demoClient && Boolean(user) });
   const {
     getValues,
     register,
@@ -109,6 +109,8 @@ export default function BookingPage() {
   } = useForm({ defaultValues: demoClient ? demoGuest : {} });
   useEffect(() => {
     if (profile?.phone_number && !getValues("customer_phone")) setValue("customer_phone", profile.phone_number);
+    const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ");
+    if (fullName && !getValues("customer_name")) setValue("customer_name", fullName);
   }, [getValues, profile, setValue]);
   const {
     data: venue,

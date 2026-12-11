@@ -20,7 +20,9 @@ class AuthenticationAPITests(TestCase):
         cache.clear()
         self.client = APIClient(enforce_csrf_checks=True)
         self.payload = {
-            "username": "sahar",
+            "first_name": "سحر",
+            "last_name": "احمدی",
+            "phone_number": "۰۷۹۱۲۳۴۵۶۷",
             "email": "sahar@example.com",
             "password": "A-secure-passphrase-2026!",
             "password_confirm": "A-secure-passphrase-2026!",
@@ -38,7 +40,7 @@ class AuthenticationAPITests(TestCase):
         response = self.register({**self.payload, "role": User.Role.VENUE_MANAGER})
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["user"]["role"], User.Role.CUSTOMER)
-        user = User.objects.get(username="sahar")
+        user = User.objects.get(login_phone="+93791234567")
         self.assertTrue(user.check_password(self.payload["password"]))
         self.assertNotEqual(user.password, self.payload["password"])
         self.assertTrue(response.cookies[settings.JWT_ACCESS_COOKIE_NAME]["httponly"])
@@ -60,7 +62,7 @@ class AuthenticationAPITests(TestCase):
         self.register()
         response = self.client.post(self.login_url, {"identifier": self.payload["email"], "password": self.payload["password"]}, format="json", **self.csrf_headers())
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["user"]["username"], "sahar")
+        self.assertEqual(response.data["user"]["first_name"], "سحر")
         response = self.client.get(self.me_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["user"]["email"], self.payload["email"])
@@ -68,7 +70,46 @@ class AuthenticationAPITests(TestCase):
     def test_invalid_login_is_generic(self):
         response = self.client.post(self.login_url, {"identifier": "missing@example.com", "password": "wrong-password"}, format="json", **self.csrf_headers())
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(response.data["error"]["message"], "نام کاربری، ایمیل یا رمز عبور نادرست است.")
+        self.assertEqual(response.data["error"]["message"], "شماره تماس، نام کاربری، ایمیل یا رمز عبور نادرست است.")
+
+    def test_multiple_customers_can_register_without_email_and_sign_in_by_phone(self):
+        first = {key: value for key, value in self.payload.items() if key != "email"}
+        self.assertEqual(self.register(first).status_code, status.HTTP_201_CREATED)
+        second = self.register({**first, "phone_number": "0791234568", "email": ""})
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(User.objects.filter(email__isnull=True).count(), 2)
+        self.assertEqual(User.objects.get(login_phone="+93791234567").last_name, "احمدی")
+
+        self.client.post(self.logout_url, **self.csrf_headers())
+        login = self.client.post(self.login_url, {
+            "identifier": "0093791234567", "password": first["password"],
+        }, format="json", **self.csrf_headers())
+        self.assertEqual(login.status_code, status.HTTP_200_OK)
+        profile = self.client.get("/api/auth/profile/").data["profile"]
+        self.assertEqual(profile["first_name"], "سحر")
+        self.assertEqual(profile["login_phone"], "+93791234567")
+        update = self.client.patch("/api/auth/profile/", {"phone_number": "0791234569", "login_phone": "+93791234569"},
+                                   format="json", **self.csrf_headers())
+        self.assertEqual(update.status_code, status.HTTP_200_OK, update.data)
+        self.assertEqual(update.data["profile"]["login_phone"], "+93791234567")
+        self.assertEqual(update.data["profile"]["phone_number"], "+93791234569")
+
+    def test_required_names_and_phone_and_normalized_duplicate(self):
+        missing = self.register({"password": self.payload["password"], "password_confirm": self.payload["password"]})
+        self.assertEqual(missing.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue({"first_name", "last_name", "phone_number"} <= missing.data["error"]["fields"].keys())
+        self.assertEqual(self.register(self.payload).status_code, status.HTTP_201_CREATED)
+        duplicate = self.register({**self.payload, "phone_number": "+93 79 123 4567", "email": ""})
+        self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(User.objects.filter(login_phone="+93791234567").count(), 1)
+
+    def test_existing_manager_can_still_sign_in_with_username(self):
+        User.objects.create_user(username="legacy-manager", email="legacy@example.test",
+                                 password=self.payload["password"], role=User.Role.VENUE_MANAGER)
+        response = self.client.post(self.login_url, {"identifier": "LEGACY-MANAGER", "password": self.payload["password"]},
+                                    format="json", **self.csrf_headers())
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["user"]["role"], User.Role.VENUE_MANAGER)
 
     def test_protected_endpoint_rejects_anonymous_access(self):
         response = self.client.get(self.me_url)
@@ -90,19 +131,19 @@ class AuthenticationAPITests(TestCase):
 
     def test_registration_throttle_returns_429_after_three_requests(self):
         for index in range(3):
-            payload = {**self.payload, "username": f"member{index}", "email": f"member{index}@example.com"}
+            payload = {**self.payload, "phone_number": f"079123456{index}", "email": f"member{index}@example.com"}
             self.client.post(self.register_url, payload, format="json", **self.csrf_headers())
-        response = self.client.post(self.register_url, {**self.payload, "username": "member4", "email": "member4@example.com"}, format="json", **self.csrf_headers())
+        response = self.client.post(self.register_url, {**self.payload, "phone_number": "0791234564", "email": "member4@example.com"}, format="json", **self.csrf_headers())
         self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
         self.assertEqual(response.data["error"]["code"], "throttled")
 
     def test_repeated_failed_logins_temporarily_lock_the_identifier(self):
         self.register()
         for _ in range(settings.AUTH_LOGIN_MAX_FAILURES):
-            self.client.post(self.login_url, {"identifier": "sahar", "password": "wrong-password"}, format="json", **self.csrf_headers())
-        response = self.client.post(self.login_url, {"identifier": "sahar", "password": self.payload["password"]}, format="json", REMOTE_ADDR="192.0.2.45", **self.csrf_headers())
+            self.client.post(self.login_url, {"identifier": "(079) 123-4567", "password": "wrong-password"}, format="json", **self.csrf_headers())
+        response = self.client.post(self.login_url, {"identifier": self.payload["email"].upper(), "password": self.payload["password"]}, format="json", REMOTE_ADDR="192.0.2.45", **self.csrf_headers())
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(response.data["error"]["message"], "نام کاربری، ایمیل یا رمز عبور نادرست است.")
+        self.assertEqual(response.data["error"]["message"], "شماره تماس، نام کاربری، ایمیل یا رمز عبور نادرست است.")
 
     def test_refresh_rotates_and_blacklists_old_token(self):
         registration = self.register()

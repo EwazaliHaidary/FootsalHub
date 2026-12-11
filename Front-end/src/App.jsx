@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import AndroidEntry from "./components/auth/AndroidEntry";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import DashboardLayout from "./layouts/DashboardLayout";
@@ -98,6 +99,7 @@ export default function App() {
             fallback={<div className="route-loading">در حال بارگذاری فوتسال هاب…</div>}
           >
             <Routes>
+              <Route element={<AndroidEntry />}>
               <Route element={<CustomerLayout />}>
                 <Route index element={androidClient ? <MobileHome /> : <HomePage />} />
                 <Route path="venues" element={<ExploreVenuesPage />} />
@@ -111,9 +113,10 @@ export default function App() {
                 <Route path="about" element={<InfoPage type="about" />} />
                 <Route path="contact" element={<InfoPage type="contact" />} />
               </Route>
+              </Route>
 
-              <Route path="login" element={<AuthPage />} />
-              <Route path="register" element={<AuthPage mode="register" />} />
+              <Route path="login" element={<AuthPage key="login" />} />
+              <Route path="register" element={<AuthPage key="register" mode="register" />} />
 
               <Route element={<ProtectedRoute />}>
                 <Route element={<CustomerLayout />}>

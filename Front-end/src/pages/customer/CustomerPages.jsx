@@ -261,11 +261,15 @@ export function ProfileSettingsPage() {
 
   const profileDetails = details || {
     email: profile.data?.email || "",
+    first_name: profile.data?.first_name || "",
+    last_name: profile.data?.last_name || "",
     phone_number: profile.data?.phone_number || "",
   };
 
   const updateProfile = useMutation({
-    mutationFn: () => authService.updateProfile(profileDetails),
+    mutationFn: () => authService.updateProfile(Object.fromEntries(
+      Object.entries(profileDetails).filter(([key, value]) => !["first_name", "last_name"].includes(key) || value.trim())
+    )),
     onSuccess: (updated) => {
       setAuthenticatedUser((current) => ({ ...current, ...updated }));
       profile.refetch();
@@ -311,22 +315,25 @@ export function ProfileSettingsPage() {
           </div>
           <div className="form-grid">
             <label>
-              نام کاربری
-              <input value={profile.data.username} disabled />
+              {profile.data.login_phone ? "شمارهٔ ورود" : "نام کاربری"}
+              <input type="text" dir="ltr" value={profile.data.login_phone || profile.data.username} readOnly />
             </label>
+            <label>نام<input value={profileDetails.first_name} autoComplete="given-name"
+              onChange={(event) => setDetails({ ...profileDetails, first_name: event.target.value })} /></label>
+            <label>نام خانوادگی<input value={profileDetails.last_name} autoComplete="family-name"
+              onChange={(event) => setDetails({ ...profileDetails, last_name: event.target.value })} /></label>
             <label>
-              ایمیل
+              ایمیل (اختیاری)
               <input
                 type="email"
                 value={profileDetails.email}
                 onChange={(event) =>
                   setDetails({ ...profileDetails, email: event.target.value })
                 }
-                required
               />
             </label>
             <label>
-              شماره تماس
+              شماره تماس رزرو
               <input
                 value={profileDetails.phone_number}
                 onChange={(event) =>

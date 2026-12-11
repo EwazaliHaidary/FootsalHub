@@ -9,7 +9,11 @@ class User(AbstractUser):
         CUSTOMER = "customer", "Customer"
         VENUE_MANAGER = "venue_manager", "Venue Manager"
 
-    email = models.EmailField(unique=True)
+    email = models.EmailField(unique=True, blank=True, null=True)
+
+    # Registration identifier is separate from a contact number editable in the profile.
+    # Existing customer and staff accounts retain their existing sign-in identifiers.
+    login_phone = models.CharField(max_length=16, unique=True, null=True, blank=True, editable=False)
 
     phone_number = PhoneNumberField(
         blank=True,

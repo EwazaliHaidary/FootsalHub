@@ -1,40 +1,38 @@
 import { z } from "zod";
 import { useForm } from "react-hook-form";
-import { ArrowRight, Eye, EyeOff, LockKeyhole } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "../../components/ui";
 import { authService } from "../../services/authService";
+import { useAuth } from "../../hooks/useAuth";
+import { markAndroidAccountUsed } from "../../mobile/accountHint";
 import { ThemeButton } from "../../mobile/theme";
 import { androidClient } from "../../mobile/platform";
-import { useAuth } from "../../hooks/useAuth";
 
 const loginSchema = z.object({
-  identifier: z.string().min(1, "نام کاربری یا ایمیل را وارد کنید."),
-  password: z.string().min(1, "رمز عبور را وارد کنید."),
+  identifier: z.string().trim().min(1, "شماره تماس، ایمیل یا نام کاربری را وارد کنید.").max(254),
+  password: z.string().min(1, "رمز عبور را وارد کنید.").max(4096),
 });
-const registrationSchema = z
-  .object({
-    username: z.string().min(3, "نام کاربری باید دست‌کم ۳ حرف داشته باشد."),
-    email: z.string().email("ایمیل معتبر وارد کنید."),
-    password: z.string().min(8, "رمز عبور باید دست‌کم ۸ حرف داشته باشد."),
-    password_confirm: z.string().min(1, "رمز عبور را تکرار کنید."),
-  })
-  .refine((data) => data.password === data.password_confirm, {
-    path: ["password_confirm"],
-    message: "رمزهای عبور یکسان نیستند.",
-  });
-
+const registrationSchema = z.object({
+  first_name: z.string().trim().min(1, "نام را وارد کنید.").max(150),
+  last_name: z.string().trim().min(1, "نام خانوادگی را وارد کنید.").max(150),
+  phone_number: z.string().trim().min(1, "شماره تماس را وارد کنید.").max(32),
+  email: z.union([z.literal(""), z.email("ایمیل معتبر وارد کنید.")]),
+  password: z.string().min(8, "رمز عبور باید دست‌کم ۸ حرف داشته باشد.").max(128),
+  password_confirm: z.string().min(1, "رمز عبور را تکرار کنید.").max(128),
+}).refine((data) => data.password === data.password_confirm, {
+  path: ["password_confirm"], message: "رمزهای عبور یکسان نیستند.",
+});
 const destinationFor = (user) =>
-  androidClient ? "/account" : user.is_superuser
-    ? "/admin"
-    : user.can_manage_venues
-      ? "/manager"
-      : "/account";
-const requestError = (error) =>
-  error.response?.data?.error || {
-    message: "درخواست انجام نشد. لطفاً دوباره تلاش کنید.",
-  };
+  androidClient ? "/" : user.is_superuser ? "/admin" : user.can_manage_venues ? "/manager" : "/account";
+
+const details = [
+  ["first_name","نام","given-name","text"],
+  ["last_name","نام خانوادگی","family-name","text"],
+  ["phone_number","شماره تماس","tel","tel"],
+  ["email","ایمیل (اختیاری)","email","email"],
+];
 
 export default function AuthPage({ mode = "login" }) {
   const isRegister = mode === "register";
@@ -42,199 +40,86 @@ export default function AuthPage({ mode = "login" }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { setAuthenticatedUser } = useAuth();
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     defaultValues: isRegister
-      ? { username: "", email: "", password: "", password_confirm: "" }
+      ? { ...Object.fromEntries(details.map(([field]) => [field, ""])), password: "", password_confirm: "" }
       : { identifier: "", password: "" },
   });
-  const schema = isRegister ? registrationSchema : loginSchema;
   const submit = async (values) => {
-    const validated = schema.safeParse(values);
-    if (!validated.success) {
-      validated.error.issues.forEach((issue) =>
-        setError(issue.path[0] || "root", { message: issue.message }),
-      );
+    const parsed = (isRegister ? registrationSchema : loginSchema).safeParse(values);
+    if (!parsed.success) {
+      parsed.error.issues.forEach((issue) => setError(issue.path[0] || "root", { message: issue.message }));
       return;
     }
     try {
-      const user = isRegister
-        ? await authService.register(validated.data)
-        : await authService.login(validated.data);
+      const user = await (isRegister ? authService.register(parsed.data) : authService.login(parsed.data));
+      markAndroidAccountUsed();
       setAuthenticatedUser(user);
-      navigate(location.state?.from || destinationFor(user), {
-        replace: true,
-      });
+      navigate(location.state?.from || destinationFor(user), { replace: true });
     } catch (error) {
-      const apiError = requestError(error);
-      if (apiError.fields)
-        Object.entries(apiError.fields).forEach(([field, messages]) =>
-          setError(field === "non_field_errors" ? "root" : field, {
-            message: Array.isArray(messages) ? messages[0] : messages,
-          }),
-        );
-      setError("root", { message: apiError.message });
+      const api = error.response?.data?.error;
+      if (api?.fields) for (const [field, messages] of Object.entries(api.fields)) {
+        setError(field === "non_field_errors" ? "root" : field, {message: Array.isArray(messages) ? messages[0] : messages});
+      }
+      if (!api?.fields?.non_field_errors) {
+        setError("root", { message: error.response?.status === 429 ? "تعداد تلاش‌ها زیاد است. کمی بعد دوباره کوشش کنید."
+          : api?.message || "ارتباط با سرور برقرار نشد. دوباره کوشش کنید." });
+      }
     }
   };
 
-  const passwordInput = (field, placeholder, autoComplete) => (
+  const errorFor = (field) => errors[field] && <small className="field-error" id={`err-${field}`}>{errors[field].message}</small>;
+  const errorProps = (field) => ({ "aria-invalid": Boolean(errors[field]), "aria-describedby": errors[field] ? `err-${field}` : undefined });
+  const passwordInput = (field, autoComplete) => (
     <div className="password-field">
-      <input
-        autoComplete={autoComplete}
-        type={showPassword ? "text" : "password"}
-        placeholder={placeholder}
-        {...register(field)}
-      />
-      <button
-        type="button"
-        onClick={() => setShowPassword((visible) => !visible)}
-        aria-label={showPassword ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"}
-      >
+      <input autoComplete={autoComplete} type={showPassword ? "text" : "password"} maxLength={isRegister ? 128 : 4096}
+        {...register(field)} {...errorProps(field)} />
+      {field === "password" && <button type="button" onClick={() => setShowPassword((current) => !current)}
+        aria-label={showPassword ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"} aria-pressed={showPassword}>
         {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-      </button>
+      </button>}
     </div>
   );
-  return (
-    <div className={androidClient ? "auth-page auth-app" : "auth-page"} dir="rtl">
-      {!androidClient && <div className="auth-aside">
-        <Link to="/">
-          <BrandMark />
-        </Link>
-        <div>
-          <p className="eyebrow light">فوتسال هاب</p>
-          <h1>
-            مدیریت سالن،
-            <br />
-            <em>ساده و روشن.</em>
-          </h1>
-          <p>
-            برای مدیریت سالن و رزروها وارد حساب خود شوید. مشتریان برای رزرو زمین به حساب کاربری نیاز ندارند.
-          </p>
-        </div>
-        <span>فوتسال هاب · ورود امن مدیران</span>
-      </div>}
-      <main className="auth-panel">
-        {androidClient && <div className="app-auth-bar"><Link className="app-back" to="/">بازگشت به خانه</Link><ThemeButton /></div>}
-        <div className="auth-card">
-          <p className="eyebrow">
-            {isRegister ? "ساخت حساب" : "خوش آمدید"}
-          </p>
-          <h2>
-            {isRegister
-              ? "حساب خود را بسازید."
-              : "ورود به فوتسال هاب"}
-          </h2>
-          <p>
-            {isRegister
-              ? "یک بار حساب بسازید تا رزروهایتان را در یک‌جا ببینید."
-              : "نام کاربری یا ایمیل و رمز عبور خود را وارد کنید."}
-          </p>
-          <form onSubmit={handleSubmit(submit)} noValidate>
-            {isRegister && (
-              <label>
-                نام کاربری
-                <input
-                  autoComplete="username"
-                  placeholder="نام کاربری"
-                  {...register("username")}
-                />
-                {errors.username && (
-                  <small className="field-error">
-                    {errors.username.message}
-                  </small>
-                )}
-              </label>
-            )}
-            {isRegister ? (
-              <label>
-                ایمیل
-                <input
-                  autoComplete="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  {...register("email")}
-                />
-                {errors.email && (
-                  <small className="field-error">{errors.email.message}</small>
-                )}
-              </label>
-            ) : (
-              <label>
-                نام کاربری یا ایمیل
-                <input
-                  autoComplete="username"
-                  placeholder="you@example.com"
-                  {...register("identifier")}
-                />
-                {errors.identifier && (
-                  <small className="field-error">
-                    {errors.identifier.message}
-                  </small>
-                )}
-              </label>
-            )}
-            <label>
-              رمز عبور
-              {passwordInput(
-                "password",
-                isRegister ? "دست‌کم ۸ حرف" : "رمز عبور شما",
-                isRegister ? "new-password" : "current-password",
-              )}
-              {errors.password && (
-                <small className="field-error">{errors.password.message}</small>
-              )}
+
+  return <div className={androidClient ? "auth-page auth-app" : "auth-page"} dir="rtl">
+    {!androidClient && <div className="auth-aside">
+      <Link to="/" aria-label="صفحهٔ اصلی"><BrandMark /></Link>
+      <div><p className="eyebrow light">فوتسال هاب</p><h1>زمین پیدا کنید.<br /><em>زمان بازی‌تان را بگیرید.</em></h1>
+        <p>یک حساب برای رزروهای شما، هم در وب و هم در اپ اندروید.</p></div>
+      <span>فوتسال هاب</span>
+    </div>}
+    <main className="auth-panel">
+      {androidClient && <div className="app-auth-bar"><BrandMark /><ThemeButton /></div>}
+      <div className="auth-card">
+        <p className="eyebrow">{isRegister ? "حساب تازه" : "خوش آمدید"}</p>
+        <h2>{isRegister ? "حساب خود را بسازید" : "ورود به فوتسال هاب"}</h2>
+        <p>{isRegister ? "یک بار ثبت‌نام کنید تا رزروهایتان را در یک‌جا ببینید." : "شماره تماس، ایمیل یا نام کاربری و رمز عبور را وارد کنید."}</p>
+        <form onSubmit={handleSubmit(submit)} noValidate>
+          {isRegister ? details.map(([name, label, autoComplete, type]) =>
+            <label key={name}>{label}
+              <input type={type} autoComplete={autoComplete} dir={type === "text" ? "auto" : "ltr"}
+                placeholder={name === "phone_number" ? "0791234567" : undefined}
+                {...register(name)} {...errorProps(name)} />
+              {errorFor(name)}
             </label>
-            {isRegister && (
-              <label>
-                تکرار رمز عبور
-                {passwordInput(
-                  "password_confirm",
-                  "رمز عبور را تکرار کنید",
-                  "new-password",
-                )}
-                {errors.password_confirm && (
-                  <small className="field-error">
-                    {errors.password_confirm.message}
-                  </small>
-                )}
-              </label>
-            )}
-            {errors.root && (
-              <p className="form-error" role="alert">
-                {errors.root.message}
-              </p>
-            )}
-            <button
-              className="button button-primary button-full"
-              disabled={isSubmitting}
-              type="submit"
-            >
-              <LockKeyhole size={17} />
-              {isSubmitting
-                ? "لطفاً صبر کنید…"
-                : isRegister
-                  ? "ساخت حساب"
-                  : "ورود"}
-              <ArrowRight size={17} />
-            </button>
-          </form>
-          <p className="auth-switch">
-            {isRegister ? "حساب دارید؟" : "می‌خواهید حساب بسازید؟"}{" "}
-            <Link state={location.state} to={isRegister ? "/login" : "/register"}>
-              {isRegister ? "ورود" : "ساخت حساب"}
-            </Link>
-          </p>
-          {!isRegister && !androidClient && (
-            <p className="auth-manager-link">
-              اگر مدیر سالن هستید، پس از ورود به بخش مدیریت هدایت می‌شوید.
-            </p>
-          )}
-        </div>
-      </main>
-    </div>
-  );
+          ) : <label>شماره تماس، ایمیل یا نام کاربری
+            <input autoComplete="username" autoCapitalize="none" dir="auto" {...register("identifier")} {...errorProps("identifier")} />
+            {errorFor("identifier")}
+          </label>}
+          <label>رمز عبور{passwordInput("password", isRegister ? "new-password" : "current-password")}{errorFor("password")}</label>
+          {isRegister && <label>تکرار رمز عبور{passwordInput("password_confirm", "new-password")}{errorFor("password_confirm")}</label>}
+          {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
+          <button className="button button-primary button-full" disabled={isSubmitting} type="submit">
+            <LockKeyhole size={17} aria-hidden="true" />
+            {isSubmitting ? "لطفاً صبر کنید…" : isRegister ? "ساخت حساب" : "ورود"}
+            <ArrowLeft size={17} aria-hidden="true" />
+          </button>
+        </form>
+        <p className="auth-switch">
+          {isRegister ? "قبلاً حساب ساخته‌اید؟" : "حساب ندارید؟"}{" "}
+          <Link state={location.state} to={isRegister ? "/login" : "/register"}>{isRegister ? "ورود" : "ساخت حساب"}</Link>
+        </p>
+      </div>
+    </main>
+  </div>;
 }

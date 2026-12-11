@@ -5,6 +5,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.db.models import Q
 from django.middleware.csrf import get_token
+from django.utils.crypto import salted_hmac
 from rest_framework import exceptions, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,7 +16,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .authentication import enforce_csrf
 from .models import User
 from .serializers import (AuthenticatedUserSerializer, LoginSerializer, PasswordChangeSerializer,
-                          ProfileSerializer, RegistrationSerializer)
+                          ProfileSerializer, RegistrationSerializer, normalized_mobile)
 from .throttles import LoginRateThrottle, RegistrationRateThrottle, TokenRefreshRateThrottle
 
 
@@ -104,18 +105,24 @@ class LoginView(APIView):
         serializer.is_valid(raise_exception=True)
         identifier = serializer.validated_data["identifier"]
         password = serializer.validated_data["password"]
-        user = User.objects.filter(Q(username__iexact=identifier) | Q(email__iexact=identifier)).first()
-        locked = _is_locked(identifier)
+        phone = normalized_mobile(identifier)
+        user = User.objects.filter(login_phone=phone).first() if phone else None
+        if user is None:
+            user = User.objects.filter(Q(username__iexact=identifier) | Q(email__iexact=identifier)).first()
+        identity = f"account:{user.pk}" if user else f"unknown:{phone or identifier.casefold()}"
+        # A shared lock covers all identifiers for one account without caching personal contact details.
+        key = salted_hmac("footsalhub.login", identity, algorithm="sha256").hexdigest()
+        locked = _is_locked(key)
         password_is_valid = check_password(password, user.password if user else DUMMY_PASSWORD_HASH)
         if locked or not user or not user.is_active or not password_is_valid:
             if not locked:
-                _record_failed_attempt(identifier)
+                _record_failed_attempt(key)
             return Response(
-                {"error": {"code": "authentication_error", "message": "نام کاربری، ایمیل یا رمز عبور نادرست است."}},
+                {"error": {"code": "authentication_error", "message": "شماره تماس، نام کاربری، ایمیل یا رمز عبور نادرست است."}},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        _clear_failed_attempts(identifier)
+        _clear_failed_attempts(key)
         response = Response({"user": AuthenticatedUserSerializer(user).data}, status=status.HTTP_200_OK)
         _set_auth_cookies(response, request, user)
         return response
