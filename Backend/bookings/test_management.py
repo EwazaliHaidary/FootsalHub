@@ -155,6 +155,31 @@ class TenantManagementTests(TestCase):
         self.assertEqual(report.status_code, 200)
         self.assertEqual(report.data["summary"]["occupancy_rate"], 50.0)
 
+    def test_customer_receipt_has_own_saved_price_but_not_payment_details(self):
+        customer = User.objects.create(username="receipt-customer", email="receipt@example.test")
+        self.booking.customer = customer
+        self.booking.save(update_fields=["customer"])
+        self.court.price_90_minutes = Decimal("1100.00")
+        self.court.save(update_fields=["price_90_minutes"])
+        path = f"/api/bookings/{self.booking.pk}/"
+
+        self.auth(customer)
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["agreed_price"], "900.00")
+        self.assertIsNone(response.data["payment_status"])
+        self.assertIsNone(response.data["remaining_balance"])
+        history = self.client.get("/api/bookings/").data["results"]
+        self.assertEqual([row["id"] for row in history], [self.booking.pk])
+        self.assertEqual(history[0]["agreed_price"], "900.00")
+
+        self.auth(self.outsider)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.auth(self.receptionist)
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["agreed_price"])
+
 
 class VenueOnboardingTests(TestCase):
     def test_superuser_onboarding_creates_owner_atomically(self):

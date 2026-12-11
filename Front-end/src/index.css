@@ -2485,3 +2485,21 @@ td small {
   min-width: 0;
 }
 .announcement-copy > div { min-width: 0; }
+.reservation-receipt {
+  width: min(100%, 35rem);
+  margin: 1rem auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #cbddd7;
+  border-radius: 1rem;
+  background: #f7faf9;
+  color: #0f172a;
+  text-align: start;
+}
+.reservation-receipt dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem 1rem;
+  margin: 1rem 0;
+}
+.reservation-receipt dt { color: #475569; font-size: .875rem; }
+.reservation-receipt dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; }

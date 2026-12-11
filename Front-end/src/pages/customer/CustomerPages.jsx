@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock3, MapPin, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { ReservationCard, SaveReservationImage } from "../../components/ReservationCard";
 import { EmptyState, MetricCard, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { authService } from "../../services/authService";
@@ -61,6 +62,7 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
               <td>
                 <div className="row-actions">
                   <Link to={`/account/bookings/${booking.id}`}>جزئیات</Link>
+                  <SaveReservationImage booking={booking} />
                   {["pending", "confirmed"].includes(booking.status) && (
                     <button
                       className="danger"
@@ -81,8 +83,9 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
 }
 
 function useMyBookings() {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: ["my-bookings"],
+    queryKey: ["my-bookings", user?.id],
     queryFn: bookingService.mine,
   });
 }
@@ -217,8 +220,9 @@ export function MyBookingsPage() {
 
 export function BookingDetailsPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const booking = useQuery({
-    queryKey: ["booking", id],
+    queryKey: ["my-bookings", user?.id, "detail", id],
     queryFn: () => bookingService.detail(id),
   });
 
@@ -239,28 +243,8 @@ export function BookingDetailsPage() {
       <Link className="back-link" to="/account/bookings">
         بازگشت به رزروها
       </Link>
-      <section className="dashboard-card booking-detail-card">
-        <p className="eyebrow">رزرو شمارهٔ {item.reference}</p>
-        <div className="card-heading">
-          <div>
-            <h1>{item.venue_name}</h1>
-            <p>{item.court_name}</p>
-          </div>
-          <StatusPill status={item.status}>{statusLabel(item.status)}</StatusPill>
-        </div>
-        <div className="booking-detail-facts">
-          <span>
-            <CalendarDays size={18} /> {formatDateTime(item.start_at)}
-          </span>
-          <span>
-            <Clock3 size={18} /> {item.duration_minutes} دقیقه
-          </span>
-          <span>
-            <MapPin size={18} /> {item.venue_name}
-          </span>
-        </div>
-        {item.notes && <p className="muted">یادداشت: {item.notes}</p>}
-      </section>
+      <ReservationCard booking={item} />
+      {item.notes && <p className="muted">یادداشت: {item.notes}</p>}
     </div>
   );
 }

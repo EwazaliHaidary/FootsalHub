@@ -110,6 +110,8 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_agreed_price(self, booking):
         request = self.context.get("request")
+        if request and request.user.is_authenticated and booking.customer_id == request.user.pk:
+            return str(booking.agreed_price)
         if request and (can(request.user, booking.court.venue, "finance_view") or can(request.user, booking.court.venue, "payment")):
             return str(booking.agreed_price)
         return None

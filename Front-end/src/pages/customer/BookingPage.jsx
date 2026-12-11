@@ -17,6 +17,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { z } from "zod";
+import { SaveReservationImage } from "../../components/ReservationCard";
 import { EmptyState } from "../../components/ui";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
@@ -431,6 +432,7 @@ export function BookingConfirmationPage() {
           </dd>
         </div>
       </dl>
+      <SaveReservationImage booking={booking} />
       <Link className="button button-primary" to="/venues">
         مشاهده سالن‌های دیگر <ArrowLeft size={16} />
       </Link>
