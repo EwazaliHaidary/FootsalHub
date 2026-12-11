@@ -1,0 +1,17 @@
+.web-football-dock {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  :root:has(.web-football-dock) {
+    scroll-padding-block-end: 108px;
+  }
+
+  .web-football-dock {
+    display: block;
+  }
+
+  .public-shell {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+}

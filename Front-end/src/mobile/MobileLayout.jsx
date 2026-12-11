@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ChevronRight, MapPin, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
@@ -25,9 +25,10 @@ export default function MobileLayout() {
       <div className="app-top-end"><span className="app-tag"><i /> {demoClient ? "نمایشی" : "رزرو فوتسال"}</span><ThemeButton /></div>
     </header>
     {demoClient && <p className="app-demo" role="note">سالون‌ها و رزروها ساختگی‌اند. معلومات واقعی وارد نکنید.</p>}
-    <main key={pathname} className="app-main"><Outlet />
-      {!demoClient && user && pathname === "/account" && <div className="app-settings">
-        <Link className="button button-outline" to="/account/settings">تنظیمات حساب</Link>
+    <main key={pathname} className="app-main">
+      <Suspense fallback={<div className="route-loading">در حال بارگذاری…</div>}><Outlet /></Suspense>
+      {user && pathname === "/account" && <div className="app-settings">
+        {!demoClient && <Link className="button button-outline" to="/account/settings">تنظیمات حساب</Link>}
         <button type="button" className="button button-outline" disabled={signingOut} onClick={async () => {
           setSigningOut(true);
           setExitFailed(false);

@@ -1,6 +1,7 @@
 """Serializers for public discovery and tenant-scoped venue management."""
 
 from django.contrib.auth import get_user_model
+from decimal import Decimal
 from django.db.models import Q
 from rest_framework import serializers
 from PIL import Image, UnidentifiedImageError
@@ -62,6 +63,7 @@ class CourtScheduleExceptionSerializer(serializers.ModelSerializer):
 
 class CourtSerializer(serializers.ModelSerializer):
     schedules = CourtScheduleSerializer(many=True, read_only=True)
+    alternate_price_90_minutes = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.00"), allow_null=True, required=False)
     discount_percent = serializers.IntegerField(min_value=0, max_value=100, required=False)
 
     class Meta:
@@ -74,6 +76,9 @@ class CourtSerializer(serializers.ModelSerializer):
             "is_active",
             "default_booking_duration",
             "price_90_minutes",
+            "alternate_price_90_minutes",
+            "alternate_price_starts_at",
+            "alternate_price_ends_at",
             "discount_percent",
             "discount_starts_on",
             "discount_ends_on",
@@ -90,6 +95,13 @@ class CourtSerializer(serializers.ModelSerializer):
         )
 
     def validate(self, attrs):
+        amount = attrs.get("alternate_price_90_minutes", getattr(self.instance, "alternate_price_90_minutes", None))
+        start = attrs.get("alternate_price_starts_at", getattr(self.instance, "alternate_price_starts_at", None))
+        end = attrs.get("alternate_price_ends_at", getattr(self.instance, "alternate_price_ends_at", None))
+        if (amount is not None, start is not None, end is not None) not in ((True, True, True), (False, False, False)):
+            raise serializers.ValidationError({"alternate_price_90_minutes": "برای نرخ دوم قیمت، ساعت آغاز و ساعت پایان را با هم وارد کنید."})
+        if amount is not None and start == end:
+            raise serializers.ValidationError({"alternate_price_ends_at": "آغاز و پایان نرخ دوم نباید یکسان باشد."})
         starts_on = attrs.get("discount_starts_on", getattr(self.instance, "discount_starts_on", None))
         ends_on = attrs.get("discount_ends_on", getattr(self.instance, "discount_ends_on", None))
         percent = attrs.get("discount_percent", getattr(self.instance, "discount_percent", 0))

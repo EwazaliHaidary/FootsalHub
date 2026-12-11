@@ -100,35 +100,26 @@ export default function App() {
           >
             <Routes>
               <Route element={<AndroidEntry />}>
-              <Route element={<CustomerLayout />}>
-                <Route index element={androidClient ? <MobileHome /> : <HomePage />} />
-                <Route path="venues" element={<ExploreVenuesPage />} />
-                <Route path="venues/:slug" element={<VenueDetailsPage />} />
-                <Route path="book/:slug" element={<BookingPage />} />
-                <Route path="booking-confirmed" element={<BookingConfirmationPage />} />
-                <Route
-                  path="how-it-works"
-                  element={<InfoPage type="how-it-works" />}
-                />
-                <Route path="about" element={<InfoPage type="about" />} />
-                <Route path="contact" element={<InfoPage type="contact" />} />
-              </Route>
+                <Route element={<CustomerLayout />}>
+                  <Route index element={androidClient ? <MobileHome /> : <HomePage />} />
+                  <Route path="venues" element={<ExploreVenuesPage />} />
+                  <Route path="venues/:slug" element={<VenueDetailsPage />} />
+                  <Route path="book/:slug" element={<BookingPage />} />
+                  <Route path="booking-confirmed" element={<BookingConfirmationPage />} />
+                  <Route path="how-it-works" element={<InfoPage type="how-it-works" />} />
+                  <Route path="about" element={<InfoPage type="about" />} />
+                  <Route path="contact" element={<InfoPage type="contact" />} />
+                  <Route element={<ProtectedRoute />}>
+                    <Route path="account" element={<CustomerDashboard />} />
+                    <Route path="account/bookings" element={<MyBookingsPage />} />
+                    <Route path="account/bookings/:id" element={<BookingDetailsPage />} />
+                    <Route path="account/settings" element={<ProfileSettingsPage />} />
+                  </Route>
+                </Route>
               </Route>
 
               <Route path="login" element={<AuthPage key="login" />} />
               <Route path="register" element={<AuthPage key="register" mode="register" />} />
-
-              <Route element={<ProtectedRoute />}>
-                <Route element={<CustomerLayout />}>
-                  <Route path="account" element={<CustomerDashboard />} />
-                  <Route path="account/bookings" element={<MyBookingsPage />} />
-                  <Route
-                    path="account/bookings/:id"
-                    element={<BookingDetailsPage />}
-                  />
-                  <Route path="account/settings" element={<ProfileSettingsPage />} />
-                </Route>
-              </Route>
 
               {!androidClient && <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
                 <Route path="manager" element={<DashboardLayout />}>

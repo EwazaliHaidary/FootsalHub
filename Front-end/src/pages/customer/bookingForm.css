@@ -1,0 +1,29 @@
+.booking-summary form {
+  display: grid;
+  gap: .45rem;
+}
+
+.booking-summary form label {
+  display: block;
+  line-height: 1.5;
+}
+
+.booking-summary form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .45rem .65rem;
+  border: 1px solid #cbdcd5;
+  border-radius: 10px;
+  background: #fff;
+  color: #142c23;
+  font-size: 16px;
+}
+
+.booking-summary form .form-error:empty {
+  display: none;
+}
+
+:root[data-fh-theme] {
+  scroll-padding-block: 84px 108px;
+}

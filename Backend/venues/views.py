@@ -2,7 +2,8 @@
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from datetime import time, timedelta
+from datetime import timedelta
+from types import SimpleNamespace
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions, status
@@ -15,6 +16,7 @@ from django.contrib.auth import get_user_model, password_validation
 from rest_framework import serializers
 from bookings.models import Booking
 from bookings.audit import audit
+from bookings.services import calendar_hours, hours_window
 
 from .models import Court, CourtSchedule, CourtScheduleException, Venue, VenueMembership
 from .permissions import can
@@ -46,24 +48,35 @@ class ScheduleBookingConflict(APIException):
     default_code = "schedule_booking_conflict"
 
 
-def protect_confirmed_bookings(court, *, weekday=None, date=None, opening_time=None, closing_time=None, is_closed=False, skip_exception=False):
-    future = Booking.objects.filter(court=court, status=Booking.Status.CONFIRMED, start_at__gte=timezone.now())
-    if date:
-        future = future.filter(start_at__date=date)
+def protect_confirmed_bookings(court, *, weekday=None, date=None, opening_time=None, closing_time=None, is_closed=False, remove_exception=False, remove_weekly=False):
+    old_weekly, old_exceptions = calendar_hours(court)
+    weekly, exceptions = old_weekly.copy(), old_exceptions.copy()
+    replacement = SimpleNamespace(opening_time=opening_time, closing_time=closing_time, is_closed=is_closed)
+    if date is not None:
+        if remove_exception:
+            exceptions.pop(date, None)
+        else:
+            exceptions[date] = replacement
     if weekday is not None:
-        dates_with_exceptions = set(CourtScheduleException.objects.filter(court=court, date__gte=timezone.localdate()).values_list("date", flat=True))
+        if remove_weekly:
+            weekly.pop(weekday, None)
+        else:
+            weekly[weekday] = replacement
+
+    future = Booking.objects.filter(court=court, status=Booking.Status.CONFIRMED, start_at__gte=timezone.now())
+    if date is not None:
+        future = future.filter(start_at__date__range=(date - timedelta(days=1), date + timedelta(days=1)))
     for booking in future.only("id", "start_at", "end_at"):
-        local_start = timezone.localtime(booking.start_at)
-        local_end = timezone.localtime(booking.end_at)
-        if weekday is not None and (local_start.weekday() != weekday or local_start.date() in dates_with_exceptions):
-            continue
-        if is_closed or not opening_time or not closing_time:
-            raise ScheduleBookingConflict()
-        opening = opening_time.hour * 60 + opening_time.minute
-        closing = closing_time.hour * 60 + closing_time.minute if closing_time != time(0, 0) else 1440
-        start_minutes = local_start.hour * 60 + local_start.minute
-        end_minutes = local_end.hour * 60 + local_end.minute if local_end.date() == local_start.date() else 1440
-        if start_minutes < opening or end_minutes > closing:
+        day = timezone.localtime(booking.start_at).date()
+        service_days = (day - timedelta(days=1), day)
+
+        def covered(rules, overrides):
+            bounds = (hours_window(service_day, rules, overrides) for service_day in service_days)
+            return any(opening <= booking.start_at and booking.end_at <= closing
+                       for opening, closing in (window for window in bounds if window))
+
+        # Do not block unrelated changes for already-inconsistent legacy records.
+        if covered(old_weekly, old_exceptions) and not covered(weekly, exceptions):
             raise ScheduleBookingConflict()
 
 
@@ -252,11 +265,22 @@ class CourtDetailAPIView(generics.RetrieveUpdateAPIView):
                 "ends_on": court.discount_ends_on.isoformat() if court.discount_ends_on else None,
             }
 
+        def alternate_price(court):
+            return {
+                "price": str(court.alternate_price_90_minutes) if court.alternate_price_90_minutes is not None else None,
+                "starts_at": court.alternate_price_starts_at.isoformat() if court.alternate_price_starts_at else None,
+                "ends_at": court.alternate_price_ends_at.isoformat() if court.alternate_price_ends_at else None,
+            }
+
         old_price = serializer.instance.price_90_minutes
+        old_alternate_price = alternate_price(serializer.instance)
         old_discount = discount(serializer.instance)
         court = serializer.save()
         if court.price_90_minutes != old_price:
             audit(court.venue, self.request.user, "court_price_changed", court, {"old": str(old_price), "new": str(court.price_90_minutes)})
+        current_alternate_price = alternate_price(court)
+        if current_alternate_price != old_alternate_price:
+            audit(court.venue, self.request.user, "court_alternate_price_changed", court, {"old": old_alternate_price, "new": current_alternate_price})
         current_discount = discount(court)
         if current_discount != old_discount:
             audit(court.venue, self.request.user, "court_discount_changed", court, {"old": old_discount, "new": current_discount})
@@ -275,10 +299,12 @@ class ScheduleListCreateAPIView(generics.ListCreateAPIView):
     def get_queryset(self):
         return CourtSchedule.objects.filter(court=self.get_court())
 
+    @transaction.atomic
     def perform_create(self, serializer):
         court = self.get_court()
         if not can(self.request.user, court.venue, "schedule"):
             raise PermissionDenied()
+        Court.objects.select_for_update().get(pk=court.pk)
         if CourtSchedule.objects.filter(
             court=court,
             weekday=serializer.validated_data["weekday"],
@@ -286,6 +312,7 @@ class ScheduleListCreateAPIView(generics.ListCreateAPIView):
             raise ValidationError(
                 {"weekday": "برای این روز برنامهٔ زمین قبلاً ثبت شده است."}
             )
+        protect_confirmed_bookings(court, **serializer.validated_data)
         serializer.save(court=court)
 
 
@@ -302,16 +329,20 @@ class ScheduleDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         if not can(self.request.user, schedule.court.venue, "schedule"):
             raise PermissionDenied()
 
+    @transaction.atomic
     def perform_update(self, serializer):
         self._ensure_manager(serializer.instance)
+        Court.objects.select_for_update().get(pk=serializer.instance.court_id)
         values = {"opening_time": serializer.instance.opening_time, "closing_time": serializer.instance.closing_time, "is_closed": serializer.instance.is_closed}
-        values.update(serializer.validated_data)
+        values.update({name: serializer.validated_data[name] for name in values if name in serializer.validated_data})
         protect_confirmed_bookings(serializer.instance.court, weekday=serializer.instance.weekday, **values)
         serializer.save()
 
+    @transaction.atomic
     def perform_destroy(self, instance):
         self._ensure_manager(instance)
-        protect_confirmed_bookings(instance.court, weekday=instance.weekday, is_closed=True)
+        Court.objects.select_for_update().get(pk=instance.court_id)
+        protect_confirmed_bookings(instance.court, weekday=instance.weekday, remove_weekly=True)
         instance.delete()
 
 
@@ -328,10 +359,12 @@ class ScheduleExceptionListCreateAPIView(generics.ListCreateAPIView):
     def get_queryset(self):
         return CourtScheduleException.objects.filter(court=self.get_court())
 
+    @transaction.atomic
     def perform_create(self, serializer):
         court = self.get_court()
         if not can(self.request.user, court.venue, "schedule"):
             raise PermissionDenied()
+        Court.objects.select_for_update().get(pk=court.pk)
         if CourtScheduleException.objects.filter(
             court=court,
             date=serializer.validated_data["date"],
@@ -356,17 +389,20 @@ class ScheduleExceptionDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
         if not can(self.request.user, exception.court.venue, "schedule"):
             raise PermissionDenied()
 
+    @transaction.atomic
     def perform_update(self, serializer):
         self._ensure_manager(serializer.instance)
+        Court.objects.select_for_update().get(pk=serializer.instance.court_id)
         values = {"opening_time": serializer.instance.opening_time, "closing_time": serializer.instance.closing_time, "is_closed": serializer.instance.is_closed}
-        values.update(serializer.validated_data)
+        values.update({name: serializer.validated_data[name] for name in values if name in serializer.validated_data})
         protect_confirmed_bookings(serializer.instance.court, date=serializer.instance.date, **values)
         serializer.save()
 
+    @transaction.atomic
     def perform_destroy(self, instance):
         self._ensure_manager(instance)
-        weekly = CourtSchedule.objects.filter(court=instance.court, weekday=instance.date.weekday()).first()
-        protect_confirmed_bookings(instance.court, date=instance.date, opening_time=weekly.opening_time if weekly else None, closing_time=weekly.closing_time if weekly else None, is_closed=weekly.is_closed if weekly else True)
+        Court.objects.select_for_update().get(pk=instance.court_id)
+        protect_confirmed_bookings(instance.court, date=instance.date, remove_exception=True)
         instance.delete()
 
 

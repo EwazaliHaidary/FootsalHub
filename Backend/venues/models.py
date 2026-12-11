@@ -101,6 +101,9 @@ class Court(models.Model):
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     price_90_minutes = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    alternate_price_90_minutes = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    alternate_price_starts_at = models.TimeField(null=True, blank=True)
+    alternate_price_ends_at = models.TimeField(null=True, blank=True)
     discount_percent = models.PositiveSmallIntegerField(default=0)
     discount_starts_on = models.DateField(null=True, blank=True)
     discount_ends_on = models.DateField(null=True, blank=True)
@@ -118,6 +121,17 @@ class Court(models.Model):
     class Meta:
         db_table = "courts"
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(alternate_price_90_minutes__isnull=True, alternate_price_starts_at__isnull=True, alternate_price_ends_at__isnull=True)
+                    | (
+                        models.Q(alternate_price_90_minutes__isnull=False, alternate_price_90_minutes__gte=0,
+                                 alternate_price_starts_at__isnull=False, alternate_price_ends_at__isnull=False)
+                        & ~models.Q(alternate_price_starts_at=models.F("alternate_price_ends_at"))
+                    )
+                ),
+                name="court_alternate_price_has_valid_window",
+            ),
             models.CheckConstraint(
                 condition=(
                     models.Q(discount_percent=0, discount_starts_on__isnull=True, discount_ends_on__isnull=True)
@@ -170,9 +184,9 @@ class CourtSchedule(models.Model):
             raise ValidationError(
                 "ساعت آغاز و پایان الزامی است."
             )
-        if self.closing_time <= self.opening_time and self.closing_time != time(0, 0):
+        if self.closing_time == self.opening_time and self.closing_time != time(0, 0):
             raise ValidationError(
-                "ساعت پایان باید پس از ساعت آغاز باشد."
+                "ساعت آغاز و پایان نباید یکسان باشد."
             )
 
     class Meta:
@@ -217,9 +231,9 @@ class CourtScheduleException(models.Model):
             raise ValidationError(
                 "ساعت آغاز و پایان الزامی است."
             )
-        if self.closing_time <= self.opening_time and self.closing_time != time(0, 0):
+        if self.closing_time == self.opening_time and self.closing_time != time(0, 0):
             raise ValidationError(
-                "ساعت پایان باید پس از ساعت آغاز باشد."
+                "ساعت آغاز و پایان نباید یکسان باشد."
             )
 
     class Meta:

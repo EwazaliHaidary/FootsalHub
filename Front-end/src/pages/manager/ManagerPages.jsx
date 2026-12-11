@@ -527,6 +527,11 @@ function CourtForm({ court, onSubmit, isSaving }) {
         }
       : { name: "", description: "", default_booking_duration: 90, price_90_minutes: "0.00" },
   );
+  const [hasAlternatePrice, setHasAlternatePrice] = useState(court?.alternate_price_90_minutes != null);
+  const [alternatePrice, setAlternatePrice] = useState(court?.alternate_price_90_minutes ?? "");
+  const [alternateStart, setAlternateStart] = useState(court?.alternate_price_starts_at?.slice(0, 5) || "14:00");
+  const [alternateEnd, setAlternateEnd] = useState(court?.alternate_price_ends_at?.slice(0, 5) || "02:00");
+  const badAlternate = hasAlternatePrice && alternateStart === alternateEnd;
   const [percent, setPercent] = useState(court?.discount_percent ?? 0);
   const [startsOn, setStartsOn] = useState(court?.discount_starts_on || today);
   const [endsOn, setEndsOn] = useState(court?.discount_ends_on || today);
@@ -540,8 +545,11 @@ function CourtForm({ court, onSubmit, isSaving }) {
       className="modal-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!badWindow && !isSaving) onSubmit({
+        if (!badWindow && !badAlternate && !isSaving) onSubmit({
           ...draft,
+          alternate_price_90_minutes: hasAlternatePrice ? alternatePrice : null,
+          alternate_price_starts_at: hasAlternatePrice ? alternateStart : null,
+          alternate_price_ends_at: hasAlternatePrice ? alternateEnd : null,
           discount_percent: Number(percent),
           discount_starts_on: hasDiscount ? startsOn : null,
           discount_ends_on: hasDiscount ? endsOn : null,
@@ -557,7 +565,17 @@ function CourtForm({ court, onSubmit, isSaving }) {
           required
         />
       </label>
-      <label>قیمت هر ۹۰ دقیقه (افغانی)<input type="number" min="0" step="0.01" value={draft.price_90_minutes} onChange={(event) => setDraft({ ...draft, price_90_minutes: event.target.value })} required /></label>
+      <label>قیمت پایهٔ هر ۹۰ دقیقه (افغانی)<input type="number" min="0" step="0.01" value={draft.price_90_minutes} onChange={(event) => setDraft({ ...draft, price_90_minutes: event.target.value })} required /></label>
+      <label><input type="checkbox" checked={hasAlternatePrice} onChange={(event) => setHasAlternatePrice(event.target.checked)} /> نرخ دوم در ساعت‌های مشخص</label>
+      {hasAlternatePrice && <>
+        <label>نرخ دوم هر ۹۰ دقیقه (افغانی)<input type="number" min="0" step="0.01" value={alternatePrice} onChange={(event) => setAlternatePrice(event.target.value)} required /></label>
+        <div className="form-grid">
+          <label>آغاز نرخ دوم<input type="time" dir="ltr" value={alternateStart} onChange={(event) => setAlternateStart(event.target.value)} required /></label>
+          <label>پایان نرخ دوم<input type="time" dir="ltr" value={alternateEnd} onChange={(event) => setAlternateEnd(event.target.value)} required /></label>
+        </div>
+        <p className="muted">قیمت از روی ساعت شروع رزرو به وقت کابل حساب می‌شود. پایان زودتر از آغاز یعنی روز بعد؛ بیرون این بازه نرخ پایه است.</p>
+        {badAlternate && <p className="form-error" role="alert">آغاز و پایان نرخ دوم نباید یکسان باشد.</p>}
+      </>}
       <label>
         درصد تخفیف (صفر یعنی بدون تخفیف)
         <input type="number" min="0" max="100" step="1" required value={percent} onChange={(event) => setPercent(event.target.value)} />
@@ -578,7 +596,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
           onChange={(event) => setDraft({ ...draft, description: event.target.value })}
         />
       </label>
-      <button className="button button-primary" disabled={isSaving || badWindow}>
+      <button className="button button-primary" disabled={isSaving || badWindow || badAlternate}>
         {isSaving ? "در حال ذخیره…" : title}
       </button>
     </form>
@@ -664,6 +682,9 @@ export function CourtsPage() {
               </div>
               <div className="court-meta">
                  <span>مدت رزرو: ۹۰ دقیقه · قیمت: {Number(court.price_90_minutes || 0).toLocaleString("fa-AF")} افغانی</span>
+                {court.alternate_price_90_minutes != null && <span>
+                  نرخ دوم: {Number(court.alternate_price_90_minutes).toLocaleString("fa-AF")} افغانی · <bdi>{court.alternate_price_starts_at?.slice(0, 5)}–{court.alternate_price_ends_at?.slice(0, 5)}</bdi>
+                </span>}
                 {court.discount_percent > 0 && <span>
                   تخفیف {court.discount_percent.toLocaleString("fa-AF")}٪ · {solarLabel(court.discount_starts_on)} تا {solarLabel(court.discount_ends_on)}
                 </span>}

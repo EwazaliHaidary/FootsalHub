@@ -154,7 +154,7 @@ class VenueAPITests(TestCase):
             {
                 "weekday": CourtSchedule.Weekday.TUESDAY,
                 "opening_time": "20:00",
-                "closing_time": "09:00",
+                "closing_time": "20:00",
                 "is_closed": False,
             },
             format="json",

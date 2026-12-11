@@ -107,6 +107,8 @@ public final class MainActivity extends Activity {
 
     private void openClient(Bundle state) {
         web = new WebView(this);
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
         web.setBackgroundColor(Color.TRANSPARENT);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -172,6 +174,7 @@ public final class MainActivity extends Activity {
             }
         });
         canvas.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        web.requestFocus(View.FOCUS_DOWN);
         if (state == null || web.restoreState(state) == null) web.loadUrl(serverOrigin + ROOT + "index.html");
     }
 

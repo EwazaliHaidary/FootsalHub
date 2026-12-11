@@ -19,7 +19,7 @@ from venues.permissions import can
 from venues.views import managed_venues
 from .models import Booking, Expense, Payment, Refund
 from .audit import audit
-from .services import get_slot_statuses, scheduled_slot_count, slot_count_for_hours
+from .services import calendar_slots, get_slot_statuses, scheduled_slot_count
 from .xlsx import create_xlsx
 
 
@@ -228,7 +228,7 @@ class ReportAPIView(APIView):
         cursor = start_date
         while cursor <= end_date:
             for _, weekly, exceptions in rules:
-                scheduled_slots += slot_count_for_hours(exceptions.get(cursor) or weekly.get(cursor.weekday()))
+                scheduled_slots += sum(1 for _ in calendar_slots(cursor, weekly, exceptions))
             cursor += timedelta(days=1)
         occupied_minutes = sum(b.duration_minutes for b in active)
         result["summary"]["occupancy_rate"] = round(min(100, 100 * occupied_minutes / (90 * scheduled_slots)), 1) if scheduled_slots else 0

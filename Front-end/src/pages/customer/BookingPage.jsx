@@ -1,3 +1,4 @@
+import "./bookingForm.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -18,7 +19,7 @@ import {
 } from "react-router-dom";
 import { z } from "zod";
 import { demoClient } from "../../mobile/platform";
-import { demoGuest } from "../../mobile/demoAdapter";
+import { normalizeAfghanMobile } from "../../utils/afghanMobile";
 import { useAuth } from "../../hooks/useAuth";
 import { SaveReservationImage } from "../../components/ReservationCard";
 import { EmptyState } from "../../components/ui";
@@ -51,26 +52,17 @@ const timeLabel = (value) =>
         hour12: false,
       }).format(new Date(value))
     : "";
-const localDigits = (value) =>
-  value.replace(/[۰-۹٠-٩]/g, (digit) =>
-    String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10),
-  );
 const schema = z.object({
   customer_name: z
     .string()
     .trim()
     .min(2, "نام و تخلص را وارد کنید.")
-    .max(150, "نام بیش از حد طولانی است."),
+    .max(150, "نام بیش از حد طولانی است.")
+    .regex(/\p{L}/u, "نام معتبر وارد کنید."),
   customer_phone: z
     .string()
     .trim()
-    .refine(
-      (value) =>
-        /^(?:\+?93|0093|0)7\d{8}$/.test(
-          localDigits(value).replace(/[\s()-]/g, ""),
-        ),
-      "شماره تماس افغانستان معتبر نیست.",
-    ),
+    .refine((value) => Boolean(normalizeAfghanMobile(value)), "شماره تماس افغانستان معتبر نیست."),
 });
 const conflictMessage =
   "متأسفانه این زمان توسط شخص دیگری رزرو شده است. لطفاً زمان دیگری را انتخاب کنید.";
@@ -101,7 +93,7 @@ export default function BookingPage() {
     return /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay >= today ? requestedDay : today;
   });
   const [selectedStart, setSelectedStart] = useState(() => params.get("start") || null);
-  const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: !demoClient && Boolean(user) });
+  const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: Boolean(user) });
   const {
     getValues,
     register,
@@ -110,7 +102,7 @@ export default function BookingPage() {
     clearErrors,
     setValue,
     formState: { errors },
-  } = useForm({ defaultValues: demoClient ? demoGuest : {} });
+  } = useForm({ defaultValues: { customer_name: "", customer_phone: "" } });
   useEffect(() => {
     if (profile?.phone_number && !getValues("customer_phone")) setValue("customer_phone", profile.phone_number);
     const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ");
@@ -372,7 +364,6 @@ export default function BookingPage() {
             <input
               id="customer-name"
               autoComplete={demoClient ? "off" : "name"}
-              readOnly={demoClient}
               className="text-black/80"
               placeholder="اسم و تخلص "
               {...register("customer_name", {
@@ -389,7 +380,6 @@ export default function BookingPage() {
               className="text-black/80"
               inputMode="tel"
               autoComplete={demoClient ? "off" : "tel"}
-              readOnly={demoClient}
               placeholder="۰۷۰۰۰۰۰۰۰۰"
               {...register("customer_phone", {
                 onChange: () => clearErrors("customer_phone"),

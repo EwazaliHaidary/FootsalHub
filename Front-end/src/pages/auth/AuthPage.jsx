@@ -8,16 +8,17 @@ import { authService } from "../../services/authService";
 import { useAuth } from "../../hooks/useAuth";
 import { markAndroidAccountUsed } from "../../mobile/accountHint";
 import { ThemeButton } from "../../mobile/theme";
-import { androidClient } from "../../mobile/platform";
+import { normalizeAfghanMobile } from "../../utils/afghanMobile";
+import { androidClient, demoClient } from "../../mobile/platform";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, "شماره تماس، ایمیل یا نام کاربری را وارد کنید.").max(254),
   password: z.string().min(1, "رمز عبور را وارد کنید.").max(4096),
 });
 const registrationSchema = z.object({
-  first_name: z.string().trim().min(1, "نام را وارد کنید.").max(150),
-  last_name: z.string().trim().min(1, "نام خانوادگی را وارد کنید.").max(150),
-  phone_number: z.string().trim().min(1, "شماره تماس را وارد کنید.").max(32),
+  first_name: z.string().trim().min(1, "نام را وارد کنید.").max(150).regex(/\p{L}/u, "نام معتبر وارد کنید."),
+  last_name: z.string().trim().min(1, "نام خانوادگی را وارد کنید.").max(150).regex(/\p{L}/u, "نام خانوادگی معتبر وارد کنید."),
+  phone_number: z.string().trim().min(1, "شماره تماس را وارد کنید.").max(32).refine((value) => Boolean(normalizeAfghanMobile(value)), "شمارهٔ موبایل افغانستان معتبر نیست."),
   email: z.union([z.literal(""), z.email("ایمیل معتبر وارد کنید.")]),
   password: z.string().min(8, "رمز عبور باید دست‌کم ۸ حرف داشته باشد.").max(128),
   password_confirm: z.string().min(1, "رمز عبور را تکرار کنید.").max(128),
@@ -72,7 +73,7 @@ export default function AuthPage({ mode = "login" }) {
   const errorProps = (field) => ({ "aria-invalid": Boolean(errors[field]), "aria-describedby": errors[field] ? `err-${field}` : undefined });
   const passwordInput = (field, autoComplete) => (
     <div className="password-field">
-      <input autoComplete={autoComplete} type={showPassword ? "text" : "password"} maxLength={isRegister ? 128 : 4096}
+      <input autoComplete={demoClient ? "off" : autoComplete} type={showPassword ? "text" : "password"} maxLength={isRegister ? 128 : 4096}
         {...register(field)} {...errorProps(field)} />
       {field === "password" && <button type="button" onClick={() => setShowPassword((current) => !current)}
         aria-label={showPassword ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"} aria-pressed={showPassword}>
@@ -91,13 +92,14 @@ export default function AuthPage({ mode = "login" }) {
     <main className="auth-panel">
       {androidClient && <div className="app-auth-bar"><BrandMark /><ThemeButton /></div>}
       <div className="auth-card">
+        {demoClient && <p role="note" className="app-demo">این حساب آزمایشی است. نام و شمارهٔ ساختگی وارد کنید؛ معلومات به سرور فرستاده نمی‌شود.</p>}
         <p className="eyebrow">{isRegister ? "حساب تازه" : "خوش آمدید"}</p>
         <h2>{isRegister ? "حساب خود را بسازید" : "ورود به فوتسال هاب"}</h2>
         <p>{isRegister ? "یک بار ثبت‌نام کنید تا رزروهایتان را در یک‌جا ببینید." : "شماره تماس، ایمیل یا نام کاربری و رمز عبور را وارد کنید."}</p>
         <form onSubmit={handleSubmit(submit)} noValidate>
           {isRegister ? details.map(([name, label, autoComplete, type]) =>
             <label key={name}>{label}
-              <input type={type} autoComplete={autoComplete} dir={type === "text" ? "auto" : "ltr"}
+              <input type={type} inputMode={type === "tel" ? "tel" : undefined} autoComplete={demoClient ? "off" : autoComplete} dir={type === "text" ? "auto" : "ltr"}
                 placeholder={name === "phone_number" ? "0791234567" : undefined}
                 {...register(name)} {...errorProps(name)} />
               {errorFor(name)}
