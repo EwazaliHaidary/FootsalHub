@@ -30,7 +30,21 @@ export async function demoAdapter(config) {
   if (venue) return ok(venue);
   if (url.endsWith("/announcements/")) return ok({results: [], count: 0});
   if (url === "/bookings/availability/") return ok({slots: available(params.court_id, params.date)});
-  if (url === "/bookings/" && method === "get") return ok([...records].reverse());
+  if (url === "/bookings/summary/") {
+    const upcoming = records.filter((booking) => ["pending", "confirmed"].includes(booking.status) && new Date(booking.start_at) > new Date())
+      .sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
+    return ok({total: records.length, pending: 0, confirmed: records.filter((row) => row.status === "confirmed").length,
+      upcoming_count: upcoming.length, upcoming: upcoming.slice(0, 5)});
+  }
+  if (url === "/bookings/" && method === "get") {
+    const pageSize = 20;
+    const page = Number(params.page || 1);
+    const offset = (page - 1) * pageSize;
+    if (page > 1 && offset >= records.length) return fail(404, "این صفحه موجود نیست.");
+    const ordered = [...records].sort((a, b) => new Date(b.start_at) - new Date(a.start_at) || b.id - a.id);
+    return ok({count: records.length, next: offset + pageSize < records.length ? `?page=${page + 1}` : null,
+      previous: page > 1 ? `?page=${page - 1}` : null, results: ordered.slice(offset, offset + pageSize)});
+  }
   if (url === "/bookings/" && method === "post") {
     const selected = venues.find((item) => item.id === payload.court_id);
     const slot = selected && available(selected.id, payload.start_at.slice(0, 10)).find((item) => item.start_at === payload.start_at);

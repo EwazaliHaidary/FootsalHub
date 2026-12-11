@@ -82,3 +82,9 @@
 .mobile-client .booking-success{margin:18px 16px;padding:20px 16px}
 [data-fh-theme="dark"] .mobile-client :is(.page-hero,.booking-heading,.dashboard-intro,.detail-hero-copy,.booking-success,.info-page) h1,[data-fh-theme="dark"] .auth-app .auth-card>h2{color:#f4fff6}
 [data-fh-theme="dark"] .mobile-client :is(.select-control>span,.search-control input::placeholder,.booking-heading>p:not(.eyebrow),.info-page>p){color:#bacfc0}
+
+[data-fh-theme="dark"] .mobile-client .customer-page .booking-table tr{background:#243b31;border-color:#456458;color:#edf6ee}
+[data-fh-theme="dark"] .mobile-client .customer-page .booking-table td{color:#edf6ee}
+[data-fh-theme="dark"] .mobile-client .customer-page .booking-table td small{color:#c6dbce}
+[data-fh-theme="dark"] .mobile-client .customer-page .booking-table .row-actions>a{color:#b7f29c}
+[data-fh-theme="dark"] .mobile-client .customer-page .booking-table .row-actions .danger{background:#512c2d;color:#ffd3cf;border-color:#8d5554}

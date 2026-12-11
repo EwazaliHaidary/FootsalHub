@@ -1,34 +1,36 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Settings2 } from "lucide-react";
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ReservationCard, SaveReservationImage } from "../../components/ReservationCard";
 import { EmptyState, MetricCard, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { authService } from "../../services/authService";
 import { bookingService } from "../../services/bookingService";
+import "./customerHistory.css";
 
 const requestError = (error) =>
   error.response?.data?.error?.message || "درخواست انجام نشد. لطفاً دوباره تلاش کنید.";
 
-const statusLabel = (status) => ({ pending: "در انتظار", confirmed: "تأیید شده", rejected: "رد شده", cancelled: "لغو شده", completed: "تکمیل شده" })[status] || status;
+const statusLabel = (status) => ({ pending: "در انتظار", confirmed: "تأیید شده", rejected: "رد شده", cancelled: "لغو شده", completed: "تکمیل شده", no_show: "عدم حضور" })[status] || status;
 
-const formatDateTime = (value) =>
-  new Intl.DateTimeFormat("fa-AF", {
+const dateTime = new Intl.DateTimeFormat("fa-AF", {
     timeZone: "Asia/Kabul",
     weekday: "short",
     month: "short",
     day: "numeric",
+    year: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  }).format(new Date(value));
+  });
+const formatDateTime = (value) => dateTime.format(new Date(value));
 
-function BookingRows({ bookings, onCancel, cancellingId }) {
+function BookingRows({ bookings, onCancel, cancellingId, page, upcoming = false }) {
   if (!bookings.length) {
     return (
       <EmptyState
-        title="هنوز رزروی ثبت نشده است"
+        title={upcoming ? "رزرو آینده ندارید" : "هنوز رزروی ثبت نشده است"}
         copy="یک سالن پیدا کنید و زمان بازی خود را رزرو نمایید."
       />
     );
@@ -36,34 +38,35 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
 
   return (
     <div className="table-wrap">
-      <table className="booking-table">
-        <thead>
-          <tr>
-            <th>سالن</th>
-            <th>زمین و زمان</th>
-            <th>وضعیت</th>
-            <th />
+      <table className="booking-table" role="table" aria-label="رزروهای حساب">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col">سالون</th>
+            <th scope="col">زمین و زمان</th>
+            <th scope="col">وضعیت</th>
+            <th scope="col">عملیات</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {bookings.map((booking) => (
-            <tr key={booking.id}>
-              <td>
+            <tr key={booking.id} role="row">
+              <td role="cell">
                 <strong>{booking.venue_name}</strong>
+                <small className="history-ref"><bdi>{booking.reference}</bdi></small>
               </td>
-              <td>
+              <td role="cell">
                 {booking.court_name}
                 <br />
                 <small>{formatDateTime(booking.start_at)}</small>
               </td>
-              <td>
+              <td role="cell">
                 <StatusPill status={booking.status}>{statusLabel(booking.status)}</StatusPill>
               </td>
-              <td>
+              <td role="cell">
                 <div className="row-actions">
-                  <Link to={`/account/bookings/${booking.id}`}>جزئیات</Link>
+                  <Link to={`/account/bookings/${booking.id}`} state={page ? { historyPage: page } : undefined}>جزئیات</Link>
                   <SaveReservationImage booking={booking} />
-                  {["pending", "confirmed"].includes(booking.status) && (
+                  {["pending", "confirmed"].includes(booking.status) && new Date(booking.start_at) > new Date() && (
                     <button
                       className="danger"
                       disabled={cancellingId === booking.id}
@@ -82,46 +85,37 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
   );
 }
 
-function useMyBookings() {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["my-bookings", user?.id],
-    queryFn: bookingService.mine,
+const myBookingKey = (userId) => ["my-bookings", userId];
+const pageOf = (value) => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : 1;
+};
+const historyPath = (page) => page > 1 ? `/account/bookings?page=${page}` : "/account/bookings";
+const digits = new Intl.NumberFormat("fa-AF");
+
+function useCancellation(userId) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => bookingService.setStatus(id, "cancelled"),
+    onSuccess: () => client.invalidateQueries({ queryKey: myBookingKey(userId) }),
   });
+}
+function confirmCancellation(cancel, booking) {
+  if (window.confirm(`رزرو شما در ${booking.venue_name} لغو شود؟`)) cancel.mutate(booking.id);
 }
 
 export function CustomerDashboard() {
-  const { data: bookings = [], isLoading, isError } = useMyBookings();
-  const client = useQueryClient();
-  const cancel = useMutation({
-    mutationFn: (id) => bookingService.setStatus(id, "cancelled"),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["my-bookings"] }),
+  const { user } = useAuth();
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: [...myBookingKey(user.id), "summary"],
+    queryFn: bookingService.summary,
   });
-
-  const upcoming = bookings.filter(
-    (booking) => new Date(booking.start_at) > new Date(),
-  );
+  const cancel = useCancellation(user.id);
   const metrics = [
-    ["آینده", upcoming.length, "رزروهای آینده", "emerald"],
-    [
-      "در انتظار",
-      bookings.filter((booking) => booking.status === "pending").length,
-      "در انتظار سالن",
-      "amber",
-    ],
-    [
-      "تأیید شده",
-      bookings.filter((booking) => booking.status === "confirmed").length,
-      "آمادهٔ بازی",
-      "blue",
-    ],
+    ["آینده", data?.upcoming_count, "رزروهای آینده", "emerald"],
+    ["در انتظار", data?.pending, "در انتظار سالن", "amber"],
+    ["تأیید شده", data?.confirmed, "همهٔ رزروهای تأیید شده", "blue"],
   ];
-
-  const requestCancellation = (booking) => {
-    if (window.confirm(`رزرو شما در ${booking.venue_name} لغو شود؟`)) {
-      cancel.mutate(booking.id);
-    }
-  };
 
   return (
     <div className="page-shell customer-page">
@@ -139,10 +133,10 @@ export function CustomerDashboard() {
       {isLoading ? (
         <p className="loading-copy">در حال بارگذاری رزروها…</p>
       ) : isError ? (
-        <EmptyState
-          title="رزروها بارگذاری نشد"
-          copy="صفحه را تازه کنید و دوباره تلاش کنید."
-        />
+        <div role="alert">
+          <EmptyState title="آمار رزروها بارگذاری نشد" copy="اتصال را بررسی کنید و دوباره تلاش کنید." />
+          <button type="button" className="button button-outline" onClick={() => void refetch()}>تلاش دوباره</button>
+        </div>
       ) : (
         <>
           <div className="metric-grid">
@@ -150,7 +144,7 @@ export function CustomerDashboard() {
               <MetricCard
                 key={label}
                 label={label}
-                value={value}
+                value={digits.format(value)}
                 trend={trend}
                 tone={tone}
               />
@@ -161,12 +155,14 @@ export function CustomerDashboard() {
             <div className="card-heading">
               <div>
                 <p className="eyebrow">پیش رو</p>
-                <h3>رزروهای آیندهٔ شما</h3>
+                <h3>نزدیک‌ترین رزروهای شما</h3>
               </div>
+              <Link className="text-link" to="/account/bookings">همهٔ رزروها ({digits.format(data.total)})</Link>
             </div>
             <BookingRows
-              bookings={upcoming.slice(0, 5)}
-              onCancel={requestCancellation}
+              bookings={data.upcoming}
+              upcoming
+              onCancel={(booking) => confirmCancellation(cancel, booking)}
               cancellingId={cancel.isPending ? cancel.variables : null}
             />
           </section>
@@ -177,18 +173,17 @@ export function CustomerDashboard() {
 }
 
 export function MyBookingsPage() {
-  const { data: bookings = [], isLoading, isError } = useMyBookings();
-  const client = useQueryClient();
-  const cancel = useMutation({
-    mutationFn: (id) => bookingService.setStatus(id, "cancelled"),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["my-bookings"] }),
+  const { user } = useAuth();
+  const [params] = useSearchParams();
+  const page = pageOf(params.get("page"));
+  useEffect(() => { window.scrollTo(0, 0); }, [page]);
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: [...myBookingKey(user.id), "page", page],
+    queryFn: () => bookingService.mine(page),
+    retry: (failures, problem) => problem.response?.status !== 404 && failures < 1,
   });
-
-  const requestCancellation = (booking) => {
-    if (window.confirm(`رزرو شما در ${booking.venue_name} لغو شود؟`)) {
-      cancel.mutate(booking.id);
-    }
-  };
+  const cancel = useCancellation(user.id);
+  const badPage = error?.response?.status === 404 && page > 1;
 
   return (
     <div className="page-shell customer-page">
@@ -197,21 +192,30 @@ export function MyBookingsPage() {
           <p className="eyebrow">رزروهای من</p>
           <h1>همهٔ رزروهای شما</h1>
         </div>
-        <Link className="button button-primary" to="/venues">
-          پیدا کردن زمین
-        </Link>
+        <Link className="button button-primary" to="/venues">پیدا کردن زمین</Link>
       </div>
       <section className="dashboard-card">
+        {cancel.isError && <p className="form-error" role="alert">{requestError(cancel.error)}</p>}
         {isLoading ? (
-          <p className="loading-copy">در حال بارگذاری رزروها…</p>
+          <p className="loading-copy" role="status">در حال بارگذاری رزروها…</p>
         ) : isError ? (
-          <EmptyState title="رزروها بارگذاری نشد" copy="لطفاً دوباره تلاش کنید." />
+          <div role="alert">
+            <EmptyState title={badPage ? "این صفحهٔ رزروها موجود نیست" : "رزروها بارگذاری نشد"}
+              copy={badPage ? "فهرست را از صفحهٔ اول باز کنید." : "اتصال را بررسی کنید و دوباره تلاش کنید."} />
+            {badPage ? <Link className="button button-outline" to={historyPath(1)} replace>صفحهٔ اول</Link>
+              : <button type="button" className="button button-outline" onClick={() => void refetch()}>تلاش دوباره</button>}
+          </div>
         ) : (
-          <BookingRows
-            bookings={bookings}
-            onCancel={requestCancellation}
-            cancellingId={cancel.isPending ? cancel.variables : null}
-          />
+          <>
+            <p aria-live="polite" className="history-count">{digits.format(data.count)} رزرو</p>
+            <BookingRows bookings={data.results} page={page} onCancel={(booking) => confirmCancellation(cancel, booking)}
+              cancellingId={cancel.isPending ? cancel.variables : null} />
+            {(data.previous || data.next) && <nav className="history-pagination" aria-label="صفحه‌های رزروها">
+              {data.previous ? <Link className="button button-outline" rel="prev" to={historyPath(page - 1)}>قبلی</Link> : <span />}
+              <span>صفحهٔ {digits.format(page)}</span>
+              {data.next ? <Link className="button button-outline" rel="next" to={historyPath(page + 1)}>بعدی</Link> : <span />}
+            </nav>}
+          </>
         )}
       </section>
     </div>
@@ -220,6 +224,8 @@ export function MyBookingsPage() {
 
 export function BookingDetailsPage() {
   const { id } = useParams();
+  const { state } = useLocation();
+  const backTo = historyPath(pageOf(state?.historyPage));
   const { user } = useAuth();
   const booking = useQuery({
     queryKey: ["my-bookings", user?.id, "detail", id],
@@ -240,7 +246,7 @@ export function BookingDetailsPage() {
   const item = booking.data;
   return (
     <div className="page-shell customer-page">
-      <Link className="back-link" to="/account/bookings">
+      <Link className="back-link" to={backTo}>
         بازگشت به رزروها
       </Link>
       <ReservationCard booking={item} />

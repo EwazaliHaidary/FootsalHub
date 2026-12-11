@@ -1,7 +1,7 @@
 from django.urls import path
 
 from .views import (AvailabilityAPIView, BookingDetailAPIView, BookingStatusAPIView,
-                    CustomerBookingListCreateAPIView, ManagerBookingListAPIView,
+                    CustomerBookingListCreateAPIView, CustomerBookingSummaryAPIView, ManagerBookingListAPIView,
                     ManualBookingAPIView)
 from .management import CustomerListAPIView, DashboardAPIView, ExpensesAPIView, PaymentsAPIView, RefundsAPIView, ReportAPIView
 
@@ -13,6 +13,7 @@ urlpatterns = [
     path("manage/venues/<int:venue_id>/expenses/", ExpensesAPIView.as_view(), name="venue-expenses"),
     path("manage/venues/<int:venue_id>/reports/", ReportAPIView.as_view(), name="venue-reports"),
     path("availability/", AvailabilityAPIView.as_view(), name="booking-availability"),
+    path("summary/", CustomerBookingSummaryAPIView.as_view(), name="customer-booking-summary"),
     path("manage/", ManagerBookingListAPIView.as_view(), name="manager-bookings"),
     path("manage/manual/", ManualBookingAPIView.as_view(), name="manual-booking"),
     path("<int:pk>/status/", BookingStatusAPIView.as_view(), name="booking-status"),

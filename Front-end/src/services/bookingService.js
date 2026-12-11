@@ -14,7 +14,9 @@ export const bookingService = {
   create: (payload) =>
     apiClient.post("/bookings/", payload).then((response) => response.data),
 
-  mine: () => apiClient.get("/bookings/").then(asList),
+  mine: (page = 1) => apiClient.get("/bookings/", { params: { page } }).then(({ data }) => data),
+
+  summary: () => apiClient.get("/bookings/summary/").then(({ data }) => data),
 
   detail: (id) =>
     apiClient.get(`/bookings/${id}/`).then((response) => response.data),

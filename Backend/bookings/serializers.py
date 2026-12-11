@@ -139,6 +139,25 @@ class BookingSerializer(serializers.ModelSerializer):
         return str(balance[0]) if balance is not None else None
 
 
+class CustomerPreviewSerializer(serializers.ModelSerializer):
+    """Only display and receipt fields for the authenticated customer's own preview."""
+
+    reference = serializers.SerializerMethodField()
+    court_name = serializers.CharField(source="court.name", read_only=True)
+    venue_name = serializers.CharField(source="court.venue.name", read_only=True)
+    agreed_price = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = Booking
+        fields = (
+            "id", "reference", "court_name", "venue_name", "start_at", "end_at",
+            "duration_minutes", "status", "agreed_price",
+        )
+
+    def get_reference(self, booking):
+        return f"FH-{booking.pk:08d}"
+
+
 class BookingCreateSerializer(serializers.Serializer):
     """Validate a requested start time against live court availability."""
 

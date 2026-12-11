@@ -11,11 +11,12 @@ export default function MobileLayout() {
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [exitFailed, setExitFailed] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  const historyPage = Number.isSafeInteger(state?.historyPage) && state.historyPage > 1 ? `?page=${state.historyPage}` : "";
   const parent = pathname.startsWith("/book/") || pathname.startsWith("/venues/") ? "/venues"
-    : pathname.startsWith("/account/bookings/") ? "/account/bookings" : "/";
+    : pathname.startsWith("/account/bookings/") ? `/account/bookings${historyPage}` : "/";
   const topLevel = ["/", "/venues", "/account", "/account/bookings"].includes(pathname);
   return <div className="mobile-client" dir="rtl">
     <header className="app-top">

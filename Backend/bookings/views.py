@@ -1,11 +1,13 @@
 """Availability, customer bookings, and tenant-scoped booking management."""
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.settings import api_settings
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -21,6 +23,7 @@ from .serializers import (
     AvailableSlotSerializer,
     BookingCreateSerializer,
     BookingSerializer,
+    CustomerPreviewSerializer,
     ManagerBookingQuerySerializer,
 )
 from .services import get_slot_statuses
@@ -82,8 +85,13 @@ class AvailabilityAPIView(APIView):
         )
 
 
+class CustomerBookingPagination(PageNumberPagination):
+    page_size = max(1, min(api_settings.PAGE_SIZE or 20, 100))
+
+
 class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = BookingSerializer
+    pagination_class = CustomerBookingPagination
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PublicBookingIPThrottle, BookingPhoneThrottle]
 
@@ -93,7 +101,7 @@ class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
     def get_queryset(self):
         if not self.request.user.is_authenticated:
             return Booking.objects.none()
-        return booking_queryset().filter(customer=self.request.user)
+        return booking_queryset().filter(customer=self.request.user).order_by("-start_at", "-pk")
 
     def create(self, request, *args, **kwargs):
         if not request.data.get("customer_name") or not request.data.get("customer_phone"):
@@ -130,6 +138,23 @@ class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
             booking_data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class CustomerBookingSummaryAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        bookings = Booking.objects.filter(customer_id=request.user.pk)
+        active = Q(status__in=(Booking.Status.PENDING, Booking.Status.CONFIRMED),
+                   start_at__gt=timezone.now())
+        counts = bookings.aggregate(
+            total=Count("pk"),
+            pending=Count("pk", filter=Q(status=Booking.Status.PENDING)),
+            confirmed=Count("pk", filter=Q(status=Booking.Status.CONFIRMED)),
+            upcoming_count=Count("pk", filter=active),
+        )
+        upcoming = bookings.filter(active).select_related("court__venue").order_by("start_at", "pk")[:5]
+        return Response({**counts, "upcoming": CustomerPreviewSerializer(upcoming, many=True).data})
 
 
 class BookingDetailAPIView(generics.RetrieveUpdateAPIView):
