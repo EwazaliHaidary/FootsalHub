@@ -100,7 +100,7 @@ npm run dev
 cd D:\project\footsal\FootsalHub
 docker compose exec -T web python manage.py check
 docker compose exec -T web python manage.py makemigrations --check --dry-run
-docker compose exec -T web python manage.py test accounts venues bookings --keepdb --noinput
+docker compose exec -T web python manage.py test accounts venues bookings config --keepdb --noinput
 cd Front-end
 npm test
 npm run lint
@@ -111,6 +111,16 @@ npm run build
 - پاسخ 401 یعنی نشست وجود ندارد/منقضی شده؛ 403 یعنی مجوز کافی یا CSRF معتبر نیست؛ 404 برای دادهٔ سالن غیرمجاز نیز می‌آید؛ 409 یعنی تداخل رزرو یا برنامه؛ 429 یعنی محدودیت درخواست.
 - اگر سالن عمومی دیده نمی‌شود، فعال‌بودن سالن و زمین را بررسی کنید. اگر زمان خالی دیده نمی‌شود، برنامهٔ هفتگی و استثنای تاریخ را بررسی کنید.
 - در سرور production، throttling حافظهٔ محلی کافی نیست؛ cache مشترک و محدودیت درخواست در reverse proxy تنظیم کنید.
+
+## بررسی HTTPS پیش از انتشار
+
+در محیط سرور، `DJANGO_SETTINGS_MODULE=config.settings.production` را هم برای Gunicorn و هم برای فرمان‌های Django تعیین کنید. از یک `DJANGO_SECRET_KEY` تصادفی استفاده کنید و دامنه‌های مجاز را در `DJANGO_ALLOWED_HOSTS` دقیق بنویسید، نه `*`. برای هر نمونهٔ Django از یک cache مشترک با شمارنده‌های اتمی و انقضا استفاده کنید؛ cache حافظهٔ محلی یا خنثی مناسب نیست. پورت دیتابیس، cache و Gunicorn را عمومی نکنید.
+
+اگر HTTPS در reverse proxy ختم می‌شود، تنها وقتی `DJANGO_TRUST_PROXY_HTTPS=True` کنید که Gunicorn فقط از همان پراکسی قابل دسترس باشد و پراکسی مقدار ورودی `X-Forwarded-Proto` را حذف و بر اساس اتصال واقعی خودش جایگزین کند. اگر این شرط‌ها برقرار نیستند، گزینه را فعال نکنید. برای رفع حلقهٔ redirect، HTTPS یا کوکی‌های امن را خاموش نکنید. [راهنمای Django دربارهٔ پراکسی و HTTPS](https://docs.djangoproject.com/en/6.0/ref/settings/#secure-proxy-ssl-header)
+
+- با تنظیمات واقعی، `python manage.py check --deploy --fail-level WARNING` را اجرا کنید و هر هشدار را پیش از انتشار بررسی کنید.
+- روی سرور آزمایشی، بازدید عادی از مسیر `/api/venues/` با HTTPS باید بدون redirect پاسخ بدهد؛ HTTP باید به HTTPS تغییر مسیر کند. ثبت‌نام و ورود را با یک حساب ساختگی امتحان کنید.
+- در وب و Android Connect، همان دامنهٔ HTTPS را به کار ببرید. برای آزمون گوشی، کارت PNG یک رزرو آزمایشی را در Files ذخیره و باز کنید. تنظیم پراکسی به‌تنهایی جای این تست را نمی‌گیرد.
 
 ## پشتیبان‌گیری و بازیابی
 
