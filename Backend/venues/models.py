@@ -101,6 +101,9 @@ class Court(models.Model):
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     price_90_minutes = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    discount_percent = models.PositiveSmallIntegerField(default=0)
+    discount_starts_on = models.DateField(null=True, blank=True)
+    discount_ends_on = models.DateField(null=True, blank=True)
     default_booking_duration = models.PositiveSmallIntegerField(
         choices=BOOKING_DURATION_CHOICES,
         default=90,
@@ -114,6 +117,20 @@ class Court(models.Model):
 
     class Meta:
         db_table = "courts"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(discount_percent=0, discount_starts_on__isnull=True, discount_ends_on__isnull=True)
+                    | models.Q(
+                        discount_percent__range=(1, 100),
+                        discount_starts_on__isnull=False,
+                        discount_ends_on__isnull=False,
+                        discount_ends_on__gte=models.F("discount_starts_on"),
+                    )
+                ),
+                name="court_discount_has_valid_window",
+            )
+        ]
         unique_together = ("venue", "name")
         ordering = ["venue", "name"]
 

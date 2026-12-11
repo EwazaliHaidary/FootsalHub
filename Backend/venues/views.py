@@ -230,18 +230,36 @@ class CourtDetailAPIView(generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Court.objects.filter(
+        courts = Court.objects.filter(
             venue__in=managed_venues(self.request.user)
         ).prefetch_related("schedules")
+        if self.request.method in {"PUT", "PATCH"}:
+            courts = courts.select_for_update()
+        return courts
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
 
     def perform_update(self, serializer):
         if not can(self.request.user, serializer.instance.venue, "court"):
             raise PermissionDenied()
+
+        def discount(court):
+            return {
+                "percent": court.discount_percent,
+                "starts_on": court.discount_starts_on.isoformat() if court.discount_starts_on else None,
+                "ends_on": court.discount_ends_on.isoformat() if court.discount_ends_on else None,
+            }
+
         old_price = serializer.instance.price_90_minutes
-        with transaction.atomic():
-            court = serializer.save()
-            if court.price_90_minutes != old_price:
-                audit(court.venue, self.request.user, "court_price_changed", court, {"old": str(old_price), "new": str(court.price_90_minutes)})
+        old_discount = discount(serializer.instance)
+        court = serializer.save()
+        if court.price_90_minutes != old_price:
+            audit(court.venue, self.request.user, "court_price_changed", court, {"old": str(old_price), "new": str(court.price_90_minutes)})
+        current_discount = discount(court)
+        if current_discount != old_discount:
+            audit(court.venue, self.request.user, "court_discount_changed", court, {"old": old_discount, "new": current_discount})
 
 
 class ScheduleListCreateAPIView(generics.ListCreateAPIView):

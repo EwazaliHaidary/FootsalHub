@@ -134,3 +134,9 @@ docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d futsalhub_res
 From the manager dashboard, choose **اعلامیه‌ها** and select an authorized venue. Create a draft, set the start and last display day, and select the publish checkbox to show it on that venue's public page. Dates are inclusive and follow Kabul time. Clear the checkbox to hide an announcement immediately. Owners and managers may edit only their own venues' announcements. The published text is displayed on the website; it does not send email or SMS.
 
 Existing installations must run the new migration (`docker compose exec web python manage.py migrate`) before testing the announcements page.
+
+### تخفیف زمین
+
+مدیر از **زمین‌ها ← ویرایش زمین** یک درصد (۰ تا ۱۰۰) و یک بازهٔ خورشیدی برای هر زمین تعیین می‌کند. درصد صفر تخفیف را پاک می‌کند. تخفیف طبق تاریخ بازی به وقت کابل و شامل روز آخر اعمال می‌شود؛ درصدها با هم جمع نمی‌شوند. قیمت نهایی پیش از ثبت نمایش داده و روی همان رزرو ذخیره می‌شود. بعد از تغییر قیمت، مبلغ رزروهای قبلی تغییر نمی‌کند. اگر قیمت بین انتخاب زمان و ثبت تغییر کند، رزرو ثبت نمی‌شود تا کاربر قیمت تازه را ببیند و دوباره انتخاب کند.
+
+برای فعال‌شدن تخفیف پس از به‌روزرسانی، `docker compose exec web python manage.py migrate` را اجرا کنید.

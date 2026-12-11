@@ -78,7 +78,7 @@ export default function VenueDetailsPage() {
                   <h3>{court.name}</h3>
                   <p>{court.description || "زمین فوتسال"}</p>
                   <span className="court-facts">
-                    <Clock3 size={16} /> نوبت‌های ۹۰ دقیقه‌ای ·{" "}
+                    <Clock3 size={16} /> نوبت‌های ۹۰ دقیقه‌ای · قیمت پایه:{" "}
                     {Number(court.price_90_minutes || 0).toLocaleString(
                       "fa-AF",
                     )}{" "}

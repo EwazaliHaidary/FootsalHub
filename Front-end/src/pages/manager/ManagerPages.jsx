@@ -17,6 +17,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
 import { SolarDateInput } from "./Scope";
+import { solarLabel } from "../../utils/solarDate";
 import { paymentStatusLabel } from "../../utils/managementLabels";
 
 const weekdays = [
@@ -526,6 +527,11 @@ function CourtForm({ court, onSubmit, isSaving }) {
         }
       : { name: "", description: "", default_booking_duration: 90, price_90_minutes: "0.00" },
   );
+  const [percent, setPercent] = useState(court?.discount_percent ?? 0);
+  const [startsOn, setStartsOn] = useState(court?.discount_starts_on || today);
+  const [endsOn, setEndsOn] = useState(court?.discount_ends_on || today);
+  const hasDiscount = Number(percent) > 0;
+  const badWindow = hasDiscount && endsOn < startsOn;
 
   const title = court ? "ویرایش زمین" : "افزودن زمین";
 
@@ -534,7 +540,12 @@ function CourtForm({ court, onSubmit, isSaving }) {
       className="modal-form"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(draft);
+        if (!badWindow && !isSaving) onSubmit({
+          ...draft,
+          discount_percent: Number(percent),
+          discount_starts_on: hasDiscount ? startsOn : null,
+          discount_ends_on: hasDiscount ? endsOn : null,
+        });
       }}
     >
       <label>
@@ -548,6 +559,18 @@ function CourtForm({ court, onSubmit, isSaving }) {
       </label>
       <label>قیمت هر ۹۰ دقیقه (افغانی)<input type="number" min="0" step="0.01" value={draft.price_90_minutes} onChange={(event) => setDraft({ ...draft, price_90_minutes: event.target.value })} required /></label>
       <label>
+        درصد تخفیف (صفر یعنی بدون تخفیف)
+        <input type="number" min="0" max="100" step="1" required value={percent} onChange={(event) => setPercent(event.target.value)} />
+      </label>
+      {hasDiscount && <>
+        <div className="form-grid">
+          <SolarDateInput label="آغاز تخفیف" value={startsOn} onChange={setStartsOn} />
+          <SolarDateInput label="آخرین روز تخفیف" value={endsOn} onChange={setEndsOn} />
+        </div>
+        <p className="muted">تخفیف روی تاریخ بازی به وقت کابل اعمال می‌شود، شامل روز پایان.</p>
+        {badWindow && <p className="form-error" role="alert">روز پایان نباید پیش از آغاز باشد.</p>}
+      </>}
+      <label>
         توضیحات
         <textarea
           rows="4"
@@ -555,7 +578,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
           onChange={(event) => setDraft({ ...draft, description: event.target.value })}
         />
       </label>
-      <button className="button button-primary" disabled={isSaving}>
+      <button className="button button-primary" disabled={isSaving || badWindow}>
         {isSaving ? "در حال ذخیره…" : title}
       </button>
     </form>
@@ -585,6 +608,8 @@ export function CourtsPage() {
     mutationFn: ({ id, payload }) => venueService.updateCourt(id, payload),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["courts", venue?.id] });
+      client.invalidateQueries({ queryKey: ["availability"] });
+      client.invalidateQueries({ queryKey: ["venue", venue?.slug] });
       setModal(null);
     },
   });
@@ -639,6 +664,9 @@ export function CourtsPage() {
               </div>
               <div className="court-meta">
                  <span>مدت رزرو: ۹۰ دقیقه · قیمت: {Number(court.price_90_minutes || 0).toLocaleString("fa-AF")} افغانی</span>
+                {court.discount_percent > 0 && <span>
+                  تخفیف {court.discount_percent.toLocaleString("fa-AF")}٪ · {solarLabel(court.discount_starts_on)} تا {solarLabel(court.discount_ends_on)}
+                </span>}
               </div>
               <button
                 className={court.isActive ? "manager-toggle on" : "manager-toggle"}
@@ -1043,19 +1071,29 @@ function ManualBookingForm({ venues, onClose }) {
     queryFn: () => bookingService.availability(court.id, date),
     enabled: Boolean(court && date),
   });
+  const selectedSlot = availability.data?.find((item) => item.start_at === startAt && item.status === "available");
   const create = useMutation({
     mutationFn: bookingService.createManual,
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["managed-bookings"] });
+      client.invalidateQueries({ queryKey: ["availability", court?.id, date] });
       onClose();
+    },
+    onError: (error) => {
+      if (error.response?.status === 409) {
+        setStartAt("");
+        client.invalidateQueries({ queryKey: ["availability", court?.id, date] });
+      }
     },
   });
 
   const submit = (event) => {
     event.preventDefault();
+    if (!court || !selectedSlot || create.isPending) return;
     const payload = {
       court_id: court.id,
       start_at: startAt,
+      quoted_price: selectedSlot.price,
       notes: guest.notes,
       guest_name: guest.guest_name,
       guest_phone: guest.guest_phone,
@@ -1117,7 +1155,7 @@ function ManualBookingForm({ venues, onClose }) {
           <option value="">زمانی را انتخاب کنید</option>
           {availability.data?.filter((slot) => slot.status === "available").map((slot) => (
             <option key={slot.start_at} value={slot.start_at}>
-              {formatDateTime(slot.start_at)} · {slot.duration_minutes} دقیقه
+              {formatDateTime(slot.start_at)} · {Number(slot.price).toLocaleString("fa-AF")} افغانی
             </option>
           ))}
         </select>
@@ -1159,7 +1197,7 @@ function ManualBookingForm({ venues, onClose }) {
       {create.isError && <p className="form-error">{errorMessage(create.error)}</p>}
       <button
         className="button button-primary"
-        disabled={create.isPending || availability.isLoading || !court}
+        disabled={create.isPending || availability.isLoading || !court || !selectedSlot}
       >
         {create.isPending ? "در حال ثبت…" : "ثبت رزرو تأییدشده"}
       </button>

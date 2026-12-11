@@ -2,7 +2,7 @@ from datetime import datetime, time, timedelta
 from threading import Barrier, Thread
 
 from django.core.cache import cache
-from django.db import close_old_connections
+from django.db import close_old_connections, connections
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework import status
@@ -297,7 +297,7 @@ class BookingConcurrencyTests(TransactionTestCase):
                 }, format="json")
                 outcomes.append(response.status_code)
             finally:
-                close_old_connections()
+                connections.close_all()
 
         first = Thread(target=attempt_booking, args=("0791234567",))
         second = Thread(target=attempt_booking, args=("0791234568",))

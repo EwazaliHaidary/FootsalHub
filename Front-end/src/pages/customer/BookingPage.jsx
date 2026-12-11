@@ -71,6 +71,8 @@ const schema = z.object({
 const conflictMessage =
   "متأسفانه این زمان توسط شخص دیگری رزرو شده است. لطفاً زمان دیگری را انتخاب کنید.";
 const requestError = (error) => {
+  if (error.response?.data?.error?.code === "booking_price_changed")
+    return error.response.data.error.message;
   if (error.response?.status === 409) return conflictMessage;
   if (error.response?.status === 429)
     return "تعداد درخواست‌های شما بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.";
@@ -122,6 +124,7 @@ export default function BookingPage() {
   const createBooking = useMutation({
     mutationFn: bookingService.create,
     onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
       queryClient.invalidateQueries({
         queryKey: ["availability", courtId, date],
       });
@@ -151,6 +154,7 @@ export default function BookingPage() {
     createBooking.mutate({
       court_id: court.id,
       start_at: slot.start_at,
+      quoted_price: slot.price,
       ...parsed.data,
     });
   };
@@ -312,11 +316,14 @@ export default function BookingPage() {
             <strong>{court?.name || "انتخاب نشده"}</strong>
           </div>
           <div className="summary-court">
-            <span>قیمت ۹۰ دقیقه</span>
+            <span>{slot ? "قیمت نهایی ۹۰ دقیقه" : "قیمت پایهٔ ۹۰ دقیقه"}</span>
             <strong>
               {court
-                ? `${Number(court.price_90_minutes || 0).toLocaleString("fa-AF")} افغانی`
+                ? `${Number(slot?.price ?? court.price_90_minutes).toLocaleString("fa-AF")} افغانی`
                 : "—"}
+              {slot?.discount_percent > 0 && (
+                <small> · {slot.discount_percent.toLocaleString("fa-AF")}٪ تخفیف</small>
+              )}
             </strong>
           </div>
           <hr />

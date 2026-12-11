@@ -62,6 +62,7 @@ class CourtScheduleExceptionSerializer(serializers.ModelSerializer):
 
 class CourtSerializer(serializers.ModelSerializer):
     schedules = CourtScheduleSerializer(many=True, read_only=True)
+    discount_percent = serializers.IntegerField(min_value=0, max_value=100, required=False)
 
     class Meta:
         model = Court
@@ -73,6 +74,9 @@ class CourtSerializer(serializers.ModelSerializer):
             "is_active",
             "default_booking_duration",
             "price_90_minutes",
+            "discount_percent",
+            "discount_starts_on",
+            "discount_ends_on",
             "schedules",
             "created_at",
             "updated_at",
@@ -84,6 +88,19 @@ class CourtSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+
+    def validate(self, attrs):
+        starts_on = attrs.get("discount_starts_on", getattr(self.instance, "discount_starts_on", None))
+        ends_on = attrs.get("discount_ends_on", getattr(self.instance, "discount_ends_on", None))
+        percent = attrs.get("discount_percent", getattr(self.instance, "discount_percent", 0))
+        if percent == 0:
+            if attrs.get("discount_starts_on") or attrs.get("discount_ends_on"):
+                raise serializers.ValidationError({"discount_percent": "برای تعیین بازه، درصد تخفیف را وارد کنید."})
+            if "discount_percent" in attrs:
+                attrs.update(discount_starts_on=None, discount_ends_on=None)
+        elif not starts_on or not ends_on or ends_on < starts_on:
+            raise serializers.ValidationError({"discount_ends_on": "تاریخ آغاز و پایان معتبر تخفیف را تعیین کنید."})
+        return attrs
 
     def validate_price_90_minutes(self, value):
         if value < 0:

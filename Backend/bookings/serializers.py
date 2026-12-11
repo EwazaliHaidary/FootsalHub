@@ -42,6 +42,8 @@ class AvailableSlotSerializer(serializers.Serializer):
     end_at = serializers.DateTimeField()
     duration_minutes = serializers.IntegerField()
     status = serializers.CharField()
+    price = serializers.DecimalField(max_digits=12, decimal_places=2)
+    discount_percent = serializers.IntegerField()
 
 
 class BookingSerializer(serializers.ModelSerializer):
@@ -142,6 +144,7 @@ class BookingCreateSerializer(serializers.Serializer):
 
     court_id = serializers.IntegerField(min_value=1, error_messages={"invalid": "شناسهٔ زمین معتبر نیست."})
     start_at = serializers.DateTimeField(error_messages={"invalid": "زمان رزرو معتبر نیست."})
+    quoted_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     customer_id = serializers.IntegerField(min_value=1, required=False)
     guest_name = serializers.CharField(max_length=150, required=False, allow_blank=False)
@@ -205,4 +208,5 @@ class BookingCreateSerializer(serializers.Serializer):
         attrs["court"] = court
         attrs["end_at"] = start_at + timedelta(minutes=90)
         attrs["duration_minutes"] = 90
+        attrs["current_price"] = matched["price"]
         return attrs

@@ -1,6 +1,7 @@
 """Court availability for public and manager bookings."""
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.utils import timezone
 
@@ -9,6 +10,16 @@ from venues.models import Court
 
 
 PUBLIC_SLOT_MINUTES = 90
+
+
+def price_for_date(court: Court, target_date: date) -> tuple[Decimal, int]:
+    """Return the 90-minute price and one non-stacking discount for a Kabul date."""
+    percent = 0
+    if court.discount_starts_on and court.discount_ends_on:
+        if court.discount_starts_on <= target_date <= court.discount_ends_on:
+            percent = court.discount_percent
+    multiplier = Decimal(100 - percent) / Decimal(100)
+    return (Decimal(court.price_90_minutes) * multiplier).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), percent
 
 
 def get_slot_statuses(court: Court, target_date: date) -> list[dict]:
@@ -37,6 +48,7 @@ def get_slot_statuses(court: Court, target_date: date) -> list[dict]:
     ).values_list("start_at", "end_at"))
     now = timezone.now()
     slots = []
+    price, discount = price_for_date(court, target_date)
     start = opening
     while start + duration <= closing:
         end = start + duration
@@ -51,6 +63,8 @@ def get_slot_statuses(court: Court, target_date: date) -> list[dict]:
             "end_at": end,
             "duration_minutes": PUBLIC_SLOT_MINUTES,
             "status": slot_status,
+            "price": price,
+            "discount_percent": discount,
         })
         start = end
     return slots

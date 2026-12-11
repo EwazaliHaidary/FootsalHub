@@ -44,6 +44,16 @@ def create_booking_or_raise(**values):
         raise
 
 
+def price_changed_response(data):
+    quote = data.get("quoted_price")
+    if quote is not None and quote != data["current_price"]:
+        return Response({"error": {
+            "code": "booking_price_changed",
+            "message": "قیمت تغییر کرده است. قیمت تازه را ببینید و زمان را دوباره انتخاب کنید.",
+        }}, status=status.HTTP_409_CONFLICT)
+    return None
+
+
 class AvailabilityAPIView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -98,6 +108,9 @@ class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
             serializer = BookingCreateSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
+            changed = price_changed_response(data)
+            if changed is not None:
+                return changed
             booking = create_booking_or_raise(
                 court=data["court"],
                 customer=request.user if request.user.is_authenticated else None,
@@ -109,7 +122,7 @@ class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
                 duration_minutes=90,
                 status=Booking.Status.CONFIRMED,
                 source=Booking.BookingSource.ONLINE,
-                agreed_price=data["court"].price_90_minutes,
+                agreed_price=data["current_price"],
             )
         booking_data = BookingSerializer(booking, context={"request": request}).data
         booking_data["agreed_price"] = str(booking.agreed_price)
@@ -250,17 +263,18 @@ class ManualBookingAPIView(APIView):
         authorized_court = get_object_or_404(Court.objects.select_related("venue").filter(venue__in=managed_venues(request.user)), pk=court_id)
         if not can(request.user, authorized_court.venue, "booking"):
             raise PermissionDenied()
-        serializer = BookingCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        guest_name = data.get("guest_name", "")
-        guest_phone = data.get("guest_phone", "")
-        if not guest_name or not guest_phone:
-            raise ValidationError({"guest_name": "نام و شماره تماس مشتری الزامی است."})
-
         with transaction.atomic():
-            court = Court.objects.select_for_update().get(pk=data["court"].pk)
+            court = Court.objects.select_for_update().get(pk=authorized_court.pk)
+            serializer = BookingCreateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            changed = price_changed_response(data)
+            if changed is not None:
+                return changed
+            guest_name = data.get("guest_name", "")
+            guest_phone = data.get("guest_phone", "")
+            if not guest_name or not guest_phone:
+                raise ValidationError({"guest_name": "نام و شماره تماس مشتری الزامی است."})
             booking = create_booking_or_raise(
                 court=court,
                 customer=None,
@@ -273,7 +287,7 @@ class ManualBookingAPIView(APIView):
                 notes=data.get("notes", ""),
                 status=Booking.Status.CONFIRMED,
                 source=Booking.BookingSource.MANAGER,
-                agreed_price=court.price_90_minutes,
+                agreed_price=data["current_price"],
             )
         return Response(
             BookingSerializer(booking, context={"request": request}).data,
