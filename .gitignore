@@ -22,6 +22,10 @@ env/
 ENV/
 Backend/venv/
 
+# Database backups
+*.backup
+*.dump
+
 # Django
 *.sqlite3
 staticfiles/

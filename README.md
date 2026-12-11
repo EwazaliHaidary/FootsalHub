@@ -124,22 +124,37 @@ npm run build
 
 ## پشتیبان‌گیری و بازیابی
 
-پیش از تغییر مهم، از دیتابیس زنده پشتیبان بگیرید. در PowerShell از پوشهٔ پروژه:
+پیش از به‌روزرسانی مهم، از PostgreSQL و پوشهٔ مدیا پشتیبان بگیرید. در PowerShell، از پوشهٔ پروژه:
 
 ```powershell
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/futsalhub.backup'
-docker compose cp db:/tmp/futsalhub.backup .\futsalhub.backup
+$stamp = Get-Date -Format yyyyMMdd-HHmmss
+$backup = "footsalhub-$stamp.backup"
+docker compose exec -T -e FH_BACKUP_FILE="$backup" db sh -ec 'umask 077; pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f "/tmp/$FH_BACKUP_FILE"'
+if ($LASTEXITCODE -ne 0) { throw 'ساخت پشتیبان ناموفق بود.' }
+docker compose cp "db:/tmp/$backup" ".\$backup"
+if ($LASTEXITCODE -ne 0) { throw 'کاپی پشتیبان ناموفق بود.' }
+Get-FileHash ".\$backup" -Algorithm SHA256
 ```
 
-فایل پشتیبان را در جای امن نگه دارید. بازیابی آزمایشی را فقط در دیتابیس **جداگانه و خالی** انجام دهید:
+فایل و SHA256 را در محل امن نگه دارید. پشتیبان حاوی معلومات خصوصی و هش رمزهاست؛ آن را در Git یا چت شریک نکنید. پوشهٔ `Backend/media/` (مثل لوگو و تصویر سالون) داخل پشتیبان PostgreSQL نیست. آن را هم در همان نوبت جداگانه کاپی کنید و برای آزمایش روی پوشهٔ مدیای اصلی بازنویسی نکنید. مقدارهای لازم برای تنظیم سرور را در محل امن و جدا از Git نگه دارید.
+
+### آزمایش بازیابی در دیتابیس جداگانه
+
+این فرمان‌ها برای **محیط آزمایشی یا یک کمپیوتر جدا** هستند؛ نه برای دیتابیس زنده. `$backup` را به نام فایل مورد اعتماد خود و `$restoreDb` را به یک نام تازهٔ آزمایشی تنظیم کنید. اگر ساخت دیتابیس تازه ناموفق بود، ادامه ندهید.
 
 ```powershell
-docker compose cp .\futsalhub.backup db:/tmp/futsalhub.backup
-docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" futsalhub_restore_test'
-docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d futsalhub_restore_test /tmp/futsalhub.backup'
+$backup = "footsalhub-YYYYMMDD-HHMMSS.backup"
+$restoreDb = "futsalhub_restore_$(Get-Date -Format yyyyMMddHHmmss)"
+docker compose cp ".\$backup" "db:/tmp/$backup"
+if ($LASTEXITCODE -ne 0) { throw 'کاپی فایل بازیابی ناموفق بود.' }
+docker compose exec -T -e FH_RESTORE_DB="$restoreDb" db sh -ec 'test "$FH_RESTORE_DB" != "$POSTGRES_DB"; createdb -U "$POSTGRES_USER" "$FH_RESTORE_DB"'
+if ($LASTEXITCODE -ne 0) { throw 'دیتابیس آزمایشی تازه ساخته نشد.' }
+docker compose exec -T -e FH_RESTORE_DB="$restoreDb" -e FH_BACKUP_FILE="$backup" db sh -ec 'test "$FH_RESTORE_DB" != "$POSTGRES_DB"; pg_restore --single-transaction -U "$POSTGRES_USER" -d "$FH_RESTORE_DB" "/tmp/$FH_BACKUP_FILE"'
+if ($LASTEXITCODE -ne 0) { throw 'بازیابی کامل نشد.' }
+docker compose exec -T -e POSTGRES_DB="$restoreDb" web python manage.py migrate --check
 ```
 
-اگر دیتابیس آزمایشی از قبل وجود دارد، نام تازه‌ای انتخاب کنید. روی دیتابیس زنده بدون تصمیم آگاهانه restore نکنید. فایل‌های آپلودی در `Backend/media/` جدا از dump دیتابیس‌اند و باید همراه پشتیبان نگهداری شوند. `docker compose down -v` حجم دادهٔ PostgreSQL را حذف می‌کند؛ آن را اجرا نکنید.
+بازیابی موفق را با بازکردن فهرست رزرو، مبلغ ثبت‌شده و لوگوی یک سالون در محیط جداگانه بررسی کنید. دستور بالا از [بازیابی یک‌تراکنشی PostgreSQL](https://www.postgresql.org/docs/17/app-pgrestore.html) استفاده می‌کند تا در صورت خطا تغییرات نیمه‌کاره ثبت نشوند. `docker compose down -v` حجم دادهٔ PostgreSQL را حذف می‌کند؛ برای تهیه یا بررسی پشتیبان آن را اجرا نکنید.
 
 ## حدود نسخهٔ حاضر
 
