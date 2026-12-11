@@ -12,10 +12,13 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { BookingPagination } from "../../components/BookingPagination";
 import { EmptyState, MetricCard, Modal, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
+
+import { venueDate, venueLongDate, venueTime } from "../../services/venueTime";
 
 const weekdays = [
   "Monday",
@@ -35,16 +38,8 @@ const staffRoles = [
 const errorMessage = (error) =>
   error.response?.data?.error?.message || "The request could not be completed.";
 
-const formatDateTime = (value) =>
-  new Intl.DateTimeFormat(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
-
-const today = () => new Date().toISOString().slice(0, 10);
+const formatDateTime = (value) => `${venueLongDate(value)} · ${venueTime(value)}`;
+const today = venueDate;
 
 function useManagedVenues() {
   return useQuery({
@@ -89,38 +84,24 @@ function EmptyManagedVenue() {
 
 export function ManagerOverview() {
   const { data: venues = [], isLoading: venuesLoading } = useManagedVenues();
-  const { data: bookings = [], isLoading: bookingsLoading } = useQuery({
-    queryKey: ["managed-bookings"],
-    queryFn: bookingService.managed,
+  const summary = useQuery({
+    queryKey: ["managed-bookings", "summary"],
+    queryFn: bookingService.managerSummary,
   });
-
-  if (venuesLoading || bookingsLoading) {
+  if (venuesLoading || summary.isLoading) {
     return <p className="loading-copy">Loading manager workspace…</p>;
   }
+  if (summary.isError) {
+    return <EmptyState title="Booking summary could not load" copy="Please try again." />;
+  }
   if (!venues.length) return <EmptyManagedVenue />;
-
+  const bookings = summary.data.recent_bookings;
   const metrics = [
-    ["Total bookings", bookings.length, "All managed venues", "emerald"],
-    [
-      "Pending",
-      bookings.filter((booking) => booking.status === "pending").length,
-      "Waiting for review",
-      "amber",
-    ],
-    [
-      "Confirmed",
-      bookings.filter((booking) => booking.status === "confirmed").length,
-      "Upcoming matches",
-      "blue",
-    ],
-    [
-      "Today",
-      bookings.filter((booking) => booking.start_at.slice(0, 10) === today()).length,
-      "Scheduled today",
-      "violet",
-    ],
+    ["Total bookings", summary.data.total, "All managed venues", "emerald"],
+    ["Pending", summary.data.pending, "Waiting for review", "amber"],
+    ["Confirmed", summary.data.confirmed, "Confirmed bookings", "blue"],
+    ["Today", summary.data.today, "Scheduled today", "violet"],
   ];
-
   return (
     <>
       <div className="dashboard-intro">
@@ -146,7 +127,7 @@ export function ManagerOverview() {
       <section className="dashboard-card recent-table">
         <div className="card-heading">
           <div>
-            <p className="eyebrow">Upcoming bookings</p>
+            <p className="eyebrow">Bookings</p>
             <h3>Recent activity</h3>
           </div>
         </div>
@@ -162,7 +143,7 @@ export function ManagerOverview() {
                 </tr>
               </thead>
               <tbody>
-                {bookings.slice(0, 10).map((booking) => (
+                {bookings.map((booking) => (
                   <tr key={booking.id}>
                     <td>{booking.customer_name}</td>
                     <td>{booking.court_name}</td>
@@ -1185,18 +1166,23 @@ export function ManagerBookingsPage() {
   const client = useQueryClient();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [manualOpen, setManualOpen] = useState(false);
   const bookings = useQuery({
-    queryKey: ["managed-bookings", filter, search],
+    queryKey: ["managed-bookings", filter, search, page],
     queryFn: () =>
       bookingService.managed({
+        page,
         ...(filter !== "all" ? { status: filter } : {}),
         ...(search ? { search } : {}),
       }),
   });
   const updateStatus = useMutation({
     mutationFn: ({ id, status }) => bookingService.setStatus(id, status),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["managed-bookings"] }),
+    onSuccess: () => {
+      setPage(1);
+      return client.invalidateQueries({ queryKey: ["managed-bookings"] });
+    },
   });
 
   return (
@@ -1222,7 +1208,7 @@ export function ManagerBookingsPage() {
             <Search size={17} />
             <input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
               placeholder="Search customer or walk-in guest"
             />
           </label>
@@ -1231,7 +1217,7 @@ export function ManagerBookingsPage() {
               <button
                 key={status}
                 className={filter === status ? "active" : ""}
-                onClick={() => setFilter(status)}
+                onClick={() => { setFilter(status); setPage(1); }}
               >
                 {status}
               </button>
@@ -1241,7 +1227,9 @@ export function ManagerBookingsPage() {
 
         {bookings.isLoading ? (
           <p className="loading-copy">Loading bookings…</p>
-        ) : bookings.data?.length ? (
+        ) : bookings.isError ? (
+          <EmptyState title="Bookings could not load" copy="Please try again." />
+        ) : bookings.data?.results.length ? (
           <div className="table-wrap">
             <table className="booking-table">
               <thead>
@@ -1254,7 +1242,7 @@ export function ManagerBookingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {bookings.data.map((booking) => (
+                {bookings.data.results.map((booking) => (
                   <tr key={booking.id}>
                     <td>#{booking.id}</td>
                     <td>{booking.customer_name}</td>
@@ -1323,6 +1311,7 @@ export function ManagerBookingsPage() {
         ) : (
           <EmptyState title="No bookings match" copy="Try a different filter." />
         )}
+        <BookingPagination data={bookings.data} page={page} onPage={setPage} busy={bookings.isFetching} />
         {updateStatus.isError && (
           <p className="form-error">{errorMessage(updateStatus.error)}</p>
         )}

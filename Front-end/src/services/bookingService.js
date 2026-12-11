@@ -1,7 +1,6 @@
 import { apiClient } from "./apiClient";
 
-const asList = (response) =>
-  Array.isArray(response.data) ? response.data : response.data.results || [];
+const payload = (response) => response.data;
 
 export const bookingService = {
   availability: (courtId, date) =>
@@ -14,13 +13,15 @@ export const bookingService = {
   create: (payload) =>
     apiClient.post("/bookings/", payload).then((response) => response.data),
 
-  mine: () => apiClient.get("/bookings/").then(asList),
+  mine: (page) => apiClient.get("/bookings/", { params: { page } }).then(payload),
+  customerSummary: () => apiClient.get("/bookings/summary/").then(payload),
 
   detail: (id) =>
     apiClient.get(`/bookings/${id}/`).then((response) => response.data),
 
   managed: (params = {}) =>
-    apiClient.get("/bookings/manage/", { params }).then(asList),
+    apiClient.get("/bookings/manage/", { params }).then(payload),
+  managerSummary: () => apiClient.get("/bookings/manage/summary/").then(payload),
 
   setStatus: (id, status) =>
     apiClient

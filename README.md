@@ -58,6 +58,8 @@ superuser.
 
 ## Booking behavior
 
+Afghanistan court hours are local to Kabul. For installations upgraded from an older `.env`, set `DJANGO_TIME_ZONE=Asia/Kabul` and verify that existing court opening hours and future reservation timestamps match the venue’s intended time before deploying. Stored reservation timestamps are not shifted by this setting. Customers can download a private PNG card after requesting a reservation or from their history. Pending means the venue has not yet confirmed the reservation.
+
 - Customer bookings create a `pending` reservation.
 - Manager bookings create a `confirmed` reservation and can use either a
   registered customer or walk-in guest details.

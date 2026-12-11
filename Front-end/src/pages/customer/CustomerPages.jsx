@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock3, MapPin, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { BookingPagination } from "../../components/BookingPagination";
+import { ReservationCard, SaveReservationImage } from "../../components/ReservationCard";
+import { venueLongDate, venueTime } from "../../services/venueTime";
 import { EmptyState, MetricCard, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { authService } from "../../services/authService";
@@ -10,15 +13,6 @@ import { bookingService } from "../../services/bookingService";
 
 const requestError = (error) =>
   error.response?.data?.error?.message || "We could not complete that request.";
-
-const formatDateTime = (value) =>
-  new Intl.DateTimeFormat(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
 
 function BookingRows({ bookings, onCancel, cancellingId }) {
   if (!bookings.length) {
@@ -50,7 +44,7 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
               <td>
                 {booking.court_name}
                 <br />
-                <small>{formatDateTime(booking.start_at)}</small>
+                <small>{venueLongDate(booking.start_at)} · {venueTime(booking.start_at)}</small>
               </td>
               <td>
                 <StatusPill status={booking.status}>{booking.status}</StatusPill>
@@ -58,6 +52,7 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
               <td>
                 <div className="row-actions">
                   <Link to={`/account/bookings/${booking.id}`}>Details</Link>
+                  <SaveReservationImage booking={booking} />
                   {["pending", "confirmed"].includes(booking.status) && (
                     <button
                       className="danger"
@@ -77,40 +72,22 @@ function BookingRows({ bookings, onCancel, cancellingId }) {
   );
 }
 
-function useMyBookings() {
-  return useQuery({
-    queryKey: ["my-bookings"],
-    queryFn: bookingService.mine,
-  });
-}
-
 export function CustomerDashboard() {
-  const { data: bookings = [], isLoading, isError } = useMyBookings();
+  const { user } = useAuth();
+  const { data: summary, isLoading, isError } = useQuery({
+    queryKey: ["my-bookings", user?.id, "summary"],
+    queryFn: bookingService.customerSummary,
+  });
   const client = useQueryClient();
   const cancel = useMutation({
     mutationFn: (id) => bookingService.setStatus(id, "cancelled"),
     onSuccess: () => client.invalidateQueries({ queryKey: ["my-bookings"] }),
   });
-
-  const upcoming = bookings.filter(
-    (booking) => new Date(booking.start_at) > new Date(),
-  );
   const metrics = [
-    ["Upcoming", upcoming.length, "Future bookings", "emerald"],
-    [
-      "Pending",
-      bookings.filter((booking) => booking.status === "pending").length,
-      "Waiting for venue", 
-      "amber",
-    ],
-    [
-      "Confirmed",
-      bookings.filter((booking) => booking.status === "confirmed").length,
-      "Ready to play",
-      "blue",
-    ],
+    ["Upcoming", summary?.upcoming, "Future bookings", "emerald"],
+    ["Pending", summary?.pending, "Waiting for venue", "amber"],
+    ["Confirmed", summary?.confirmed, "Confirmed bookings", "blue"],
   ];
-
   const requestCancellation = (booking) => {
     if (window.confirm(`Cancel your booking at ${booking.venue_name}?`)) {
       cancel.mutate(booking.id);
@@ -159,7 +136,7 @@ export function CustomerDashboard() {
               </div>
             </div>
             <BookingRows
-              bookings={upcoming.slice(0, 5)}
+              bookings={summary.next_bookings}
               onCancel={requestCancellation}
               cancellingId={cancel.isPending ? cancel.variables : null}
             />
@@ -171,7 +148,12 @@ export function CustomerDashboard() {
 }
 
 export function MyBookingsPage() {
-  const { data: bookings = [], isLoading, isError } = useMyBookings();
+  const { user } = useAuth();
+  const [page, setPage] = useState(1);
+  const { data, isLoading, isError, isFetching } = useQuery({
+    queryKey: ["my-bookings", user?.id, page],
+    queryFn: () => bookingService.mine(page),
+  });
   const client = useQueryClient();
   const cancel = useMutation({
     mutationFn: (id) => bookingService.setStatus(id, "cancelled"),
@@ -202,20 +184,22 @@ export function MyBookingsPage() {
           <EmptyState title="Bookings could not load" copy="Please try again." />
         ) : (
           <BookingRows
-            bookings={bookings}
+            bookings={data.results}
             onCancel={requestCancellation}
             cancellingId={cancel.isPending ? cancel.variables : null}
           />
         )}
+        <BookingPagination data={data} page={page} onPage={setPage} busy={isFetching} />
       </section>
     </div>
   );
 }
 
 export function BookingDetailsPage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const booking = useQuery({
-    queryKey: ["booking", id],
+    queryKey: ["my-bookings", user?.id, "detail", id],
     queryFn: () => bookingService.detail(id),
   });
 
@@ -236,36 +220,16 @@ export function BookingDetailsPage() {
       <Link className="back-link" to="/account/bookings">
         ← My bookings
       </Link>
-      <section className="dashboard-card booking-detail-card">
-        <p className="eyebrow">Booking #{item.id}</p>
-        <div className="card-heading">
-          <div>
-            <h1>{item.venue_name}</h1>
-            <p>{item.court_name}</p>
-          </div>
-          <StatusPill status={item.status}>{item.status}</StatusPill>
-        </div>
-        <div className="booking-detail-facts">
-          <span>
-            <CalendarDays size={18} /> {formatDateTime(item.start_at)}
-          </span>
-          <span>
-            <Clock3 size={18} /> {item.duration_minutes} minutes
-          </span>
-          <span>
-            <MapPin size={18} /> {item.venue_name}
-          </span>
-        </div>
-        {item.notes && <p className="muted">Notes: {item.notes}</p>}
-      </section>
+      <ReservationCard booking={item} />
+      {item.notes && <p className="muted" dir="rtl">یادداشت: {item.notes}</p>}
     </div>
   );
 }
 
 export function ProfileSettingsPage() {
-  const { setAuthenticatedUser } = useAuth();
+  const { user, setAuthenticatedUser } = useAuth();
   const navigate = useNavigate();
-  const profile = useQuery({ queryKey: ["profile"], queryFn: authService.profile });
+  const profile = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile });
   const [details, setDetails] = useState(null);
   const [passwords, setPasswords] = useState({
     current_password: "",

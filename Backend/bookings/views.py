@@ -1,7 +1,7 @@
 """Availability, customer bookings, and tenant-scoped booking management."""
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
@@ -24,7 +24,7 @@ from .services import get_available_slots
 
 
 def booking_queryset():
-    return Booking.objects.select_related("court__venue", "customer", "created_by")
+    return Booking.objects.select_related("court__venue", "customer", "created_by").order_by("-start_at", "-pk")
 
 
 def create_booking_or_raise(**values):
@@ -63,12 +63,62 @@ class AvailabilityAPIView(APIView):
         )
 
 
+def customer_bookings(user):
+    return booking_queryset().filter(customer=user)
+
+
+def manager_bookings(user):
+    return booking_queryset().filter(court__venue__in=managed_venues(user))
+
+
+class CustomerBookingSummaryAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        queryset = customer_bookings(request.user)
+        upcoming = Q(start_at__gt=timezone.now(), status__in=[
+            Booking.Status.PENDING, Booking.Status.CONFIRMED,
+        ])
+        metrics = queryset.aggregate(
+            upcoming=Count("pk", filter=upcoming),
+            pending=Count("pk", filter=Q(status=Booking.Status.PENDING)),
+            confirmed=Count("pk", filter=Q(status=Booking.Status.CONFIRMED)),
+        )
+        next_bookings = queryset.filter(upcoming).order_by("start_at", "pk")[:5]
+        return Response({
+            **metrics,
+            "next_bookings": BookingSerializer(
+                next_bookings, many=True, context={"request": request},
+            ).data,
+        })
+
+
+class ManagerBookingSummaryAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        queryset = manager_bookings(request.user)
+        metrics = queryset.aggregate(
+            total=Count("pk"),
+            pending=Count("pk", filter=Q(status=Booking.Status.PENDING)),
+            confirmed=Count("pk", filter=Q(status=Booking.Status.CONFIRMED)),
+            today=Count("pk", filter=Q(start_at__date=timezone.localdate())),
+        )
+        return Response({
+            **metrics,
+            "recent_bookings": BookingSerializer(
+                queryset.order_by("-created_at", "-pk")[:10],
+                many=True, context={"request": request},
+            ).data,
+        })
+
+
 class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = BookingSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return booking_queryset().filter(customer=self.request.user)
+        return customer_bookings(self.request.user)
 
     def create(self, request, *args, **kwargs):
         protected_fields = {"customer_id", "guest_name", "guest_phone"}
@@ -115,9 +165,7 @@ class ManagerBookingListAPIView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        queryset = booking_queryset().filter(
-            court__venue__in=managed_venues(self.request.user)
-        )
+        queryset = manager_bookings(self.request.user)
         params = self.request.query_params
 
         if params.get("status"):

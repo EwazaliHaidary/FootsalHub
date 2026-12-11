@@ -1,7 +1,7 @@
 from datetime import datetime, time, timedelta
 from threading import Barrier, Thread
 
-from django.db import IntegrityError, close_old_connections
+from django.db import IntegrityError, close_old_connections, connections
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework import status
@@ -104,6 +104,55 @@ class BookingAPITests(TestCase):
             },
             format="json",
         )
+
+    def test_booking_pages_and_summaries_are_complete_and_scoped(self):
+        second_court = Court.objects.create(venue=self.venue, name="Second main court")
+        start = self.start_at
+
+        def booking(court, customer, when, state=Booking.Status.PENDING):
+            return Booking.objects.create(
+                court=court, customer=customer, created_by=customer,
+                start_at=when, end_at=when + timedelta(minutes=90),
+                duration_minutes=90, status=state,
+            )
+
+        nearest = booking(self.court, self.customer, start)
+        for day in range(1, 19):
+            latest = booking(self.court, self.customer, start + timedelta(days=day))
+        cancelled = booking(second_court, self.customer, start, Booking.Status.CANCELLED)
+        confirmed = booking(second_court, self.customer, start + timedelta(days=18),
+                            Booking.Status.CONFIRMED)
+        unrelated = booking(self.other_court, self.other_customer, start)
+
+        for user, path in [(self.customer, "/api/bookings/"),
+                           (self.manager, "/api/bookings/manage/")]:
+            with self.subTest(path=path):
+                self.authenticate(user)
+                first = self.client.get(path)
+                second = self.client.get(path, {"page": 2})
+                self.assertEqual(first.status_code, 200)
+                self.assertEqual(second.status_code, 200)
+                self.assertEqual(first.data["count"], 21)
+                self.assertEqual(len(first.data["results"]), 20)
+                self.assertEqual(len(second.data["results"]), 1)
+                ids = [row["id"] for row in first.data["results"] + second.data["results"]]
+                self.assertEqual(len(set(ids)), 21)
+                self.assertNotIn(unrelated.pk, ids)
+                self.assertEqual(ids[:2], [confirmed.pk, latest.pk])
+                self.assertEqual(ids[-2:], [cancelled.pk, nearest.pk])
+
+        self.authenticate(self.manager)
+        managed = self.client.get("/api/bookings/manage/summary/").data
+        self.assertEqual((managed["total"], managed["pending"], managed["confirmed"]), (21, 19, 1))
+        self.assertNotIn(unrelated.pk, [row["id"] for row in managed["recent_bookings"]])
+        filtered = self.client.get("/api/bookings/manage/", {"status": "confirmed", "search": "customer"})
+        self.assertEqual([row["id"] for row in filtered.data["results"]], [confirmed.pk])
+
+        self.authenticate(self.customer)
+        mine = self.client.get("/api/bookings/summary/").data
+        self.assertEqual((mine["upcoming"], mine["pending"], mine["confirmed"]), (20, 19, 1))
+        self.assertEqual(len(mine["next_bookings"]), 5)
+        self.assertEqual(mine["next_bookings"][0]["id"], nearest.pk)
 
     def test_availability_returns_only_future_schedule_slots(self):
         response = self.client.get(
@@ -252,7 +301,7 @@ class BookingConcurrencyTests(TransactionTestCase):
             except IntegrityError:
                 outcomes.append("conflict")
             finally:
-                close_old_connections()
+                connections.close_all()
 
         first = Thread(target=attempt_booking)
         second = Thread(target=attempt_booking)

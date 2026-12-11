@@ -2,9 +2,12 @@ from django.urls import path
 
 from .views import (AvailabilityAPIView, BookingDetailAPIView, BookingStatusAPIView,
                     CustomerBookingListCreateAPIView, ManagerBookingListAPIView,
-                    ManualBookingAPIView)
+                    ManualBookingAPIView, CustomerBookingSummaryAPIView,
+                    ManagerBookingSummaryAPIView)
 
 urlpatterns = [
+    path("summary/", CustomerBookingSummaryAPIView.as_view(), name="customer-booking-summary"),
+    path("manage/summary/", ManagerBookingSummaryAPIView.as_view(), name="manager-booking-summary"),
     path("availability/", AvailabilityAPIView.as_view(), name="booking-availability"),
     path("manage/", ManagerBookingListAPIView.as_view(), name="manager-bookings"),
     path("manage/manual/", ManualBookingAPIView.as_view(), name="manual-booking"),

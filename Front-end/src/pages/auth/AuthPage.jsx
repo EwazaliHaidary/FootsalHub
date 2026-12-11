@@ -64,7 +64,9 @@ export default function AuthPage({ mode = "login" }) {
         ? await authService.register(validated.data)
         : await authService.login(validated.data);
       setAuthenticatedUser(user);
-      navigate(location.state?.from?.pathname || destinationFor(user), {
+      const from = location.state?.from;
+      const target = from?.pathname ? { pathname: from.pathname, search: from.search || "" } : destinationFor(user);
+      navigate(target, {
         replace: true,
       });
     } catch (error) {
@@ -222,7 +224,7 @@ export default function AuthPage({ mode = "login" }) {
           </form>
           <p className="auth-switch">
             {isRegister ? "Already have an account?" : "New to FutsalHub?"}{" "}
-            <Link to={isRegister ? "/login" : "/register"}>
+            <Link to={isRegister ? "/login" : "/register"} state={location.state}>
               {isRegister ? "Log in" : "Create an account"}
             </Link>
           </p>
