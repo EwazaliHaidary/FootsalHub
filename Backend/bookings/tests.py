@@ -210,23 +210,47 @@ class BookingAPITests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_guest_booking_and_private_details(self):
+    def test_online_booking_requires_login_but_availability_is_public(self):
         response = self.client.post("/api/bookings/", {
             "court_id": self.court.id,
             "start_at": self.start_at.isoformat(),
             "customer_name": "مریم احمدی",
             "customer_phone": "۰۷۹۱۲۳۴۵۶۷",
         }, format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        booking = Booking.objects.get()
-        self.assertIsNone(booking.customer)
-        self.assertIsNone(booking.created_by)
-        self.assertEqual(booking.guest_phone, "+93791234567")
-        self.assertIn(self.client.get(f"/api/bookings/{booking.id}/").status_code, (401, 403))
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get("/api/bookings/").status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(Booking.objects.exists())
+        created = self.create_online_booking()
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.client.get("/api/bookings/").data["count"], 1)
+        self.authenticate(None)
+        self.assertEqual(self.client.get(f"/api/bookings/{created.data['id']}/").status_code, 401)
         availability = self.client.get(f"/api/bookings/availability/?court_id={self.court.id}&date={self.target_date}")
-        reserved = [slot for slot in availability.data["slots"] if slot["status"] == "reserved"]
-        self.assertEqual(len(reserved), 1)
+        self.assertEqual(availability.status_code, 200)
+        self.assertEqual(sum(slot["status"] == "reserved" for slot in availability.data["slots"]), 1)
         self.assertNotIn("guest_name", str(availability.data))
+        self.assertNotIn("+93791234567", str(availability.data))
+
+    def test_legacy_guest_booking_is_not_attached_to_a_matching_phone(self):
+        guest = Booking.objects.create(
+            court=self.court,
+            start_at=self.start_at,
+            end_at=self.start_at + timedelta(minutes=90),
+            duration_minutes=90,
+            guest_name="Legacy Customer",
+            guest_phone="+93791234567",
+            status=Booking.Status.CONFIRMED,
+            source=Booking.BookingSource.ONLINE,
+        )
+        self.customer.phone_number = guest.guest_phone
+        self.customer.save(update_fields=["phone_number"])
+        self.authenticate(self.customer)
+        self.assertEqual(self.client.get("/api/bookings/").data["count"], 0)
+        self.assertEqual(self.client.get(f"/api/bookings/{guest.pk}/").status_code, 404)
+        self.authenticate(self.manager)
+        self.assertEqual(self.client.get(f"/api/bookings/{guest.pk}/").status_code, 200)
+        guest.refresh_from_db()
+        self.assertIsNone(guest.customer_id)
 
     def test_exception_and_cancellation_restore_slot(self):
         CourtScheduleException.objects.create(court=self.court, date=self.target_date, opening_time=time(9, 30), closing_time=time(12, 30))
@@ -237,7 +261,8 @@ class BookingAPITests(TestCase):
         availability = self.client.get(f"/api/bookings/availability/?court_id={self.court.id}&date={self.target_date}")
         self.assertEqual([slot["status"] for slot in availability.data["slots"]], ["available", "available"])
 
-    def test_phone_validation_and_ip_throttle(self):
+    def test_phone_validation_and_booking_throttle(self):
+        self.authenticate(self.customer)
         payload = {"court_id": self.court.id, "start_at": self.start_at.isoformat(), "customer_name": "احمد نوری", "customer_phone": "1234"}
         self.assertEqual(self.client.post("/api/bookings/", payload, format="json").status_code, 400)
         for _ in range(4):
@@ -250,6 +275,7 @@ class BookingAPITests(TestCase):
         slots = availability.data["slots"]
         self.assertEqual(len(slots), 12)
         self.assertTrue(slots[-1]["end_at"].startswith(str(self.target_date + timedelta(days=1))))
+        self.authenticate(self.customer)
         invalid = self.client.post("/api/bookings/", {
             "court_id": "bad",
             "start_at": self.start_at.isoformat(),
@@ -285,22 +311,27 @@ class BookingConcurrencyTests(TransactionTestCase):
         barrier = Barrier(2)
         outcomes = []
 
-        def attempt_booking(phone):
+        first_customer = User.objects.create(username="concurrent-first")
+        second_customer = User.objects.create(username="concurrent-second")
+
+        def attempt_booking(customer, phone):
             close_old_connections()
             try:
                 barrier.wait(timeout=5)
-                response = APIClient().post("/api/bookings/", {
+                client = APIClient()
+                client.force_authenticate(customer)
+                response = client.post("/api/bookings/", {
                     "court_id": self.court.id,
                     "start_at": self.start_at.isoformat(),
-                    "customer_name": "Concurrent Guest",
+                    "customer_name": "Concurrent Customer",
                     "customer_phone": phone,
                 }, format="json")
                 outcomes.append(response.status_code)
             finally:
                 connections.close_all()
 
-        first = Thread(target=attempt_booking, args=("0791234567",))
-        second = Thread(target=attempt_booking, args=("0791234568",))
+        first = Thread(target=attempt_booking, args=(first_customer, "0791234567"))
+        second = Thread(target=attempt_booking, args=(second_customer, "0791234568"))
         first.start()
         second.start()
         first.join(timeout=10)

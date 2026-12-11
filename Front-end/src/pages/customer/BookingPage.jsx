@@ -17,7 +17,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { z } from "zod";
-import { androidClient, demoClient } from "../../mobile/platform";
+import { demoClient } from "../../mobile/platform";
 import { demoGuest } from "../../mobile/demoAdapter";
 import { useAuth } from "../../hooks/useAuth";
 import { SaveReservationImage } from "../../components/ReservationCard";
@@ -95,8 +95,12 @@ export default function BookingPage() {
   const [selectedCourt, setSelectedCourt] = useState(
     Number(params.get("court")) || null,
   );
-  const [date, setDate] = useState(kabultoday);
-  const [slot, setSlot] = useState(null);
+  const [date, setDate] = useState(() => {
+    const requestedDay = params.get("date") || "";
+    const today = kabultoday();
+    return /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay >= today ? requestedDay : today;
+  });
+  const [selectedStart, setSelectedStart] = useState(() => params.get("start") || null);
   const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: !demoClient && Boolean(user) });
   const {
     getValues,
@@ -134,6 +138,15 @@ export default function BookingPage() {
     enabled: Boolean(court && date),
     staleTime: 0,
   });
+  // Restore only a currently available slot and use the server's current quote.
+  const slot = slotsError ? null : slots.find(
+    (item) => item.start_at === selectedStart && item.status === "available",
+  );
+  const bookingSearch = new URLSearchParams({ date });
+  if (court) bookingSearch.set("court", String(court.id));
+  if (slot) bookingSearch.set("start", slot.start_at);
+  const authState = { from: { pathname: `/book/${slug}`, search: `?${bookingSearch}` } };
+
   const createBooking = useMutation({
     mutationFn: bookingService.create,
     onSuccess: (result) => {
@@ -148,7 +161,7 @@ export default function BookingPage() {
     },
     onError: (error) => {
       if (error.response?.status === 409) {
-        setSlot(null);
+        setSelectedStart(null);
         queryClient.invalidateQueries({
           queryKey: ["availability", courtId, date],
         });
@@ -156,7 +169,7 @@ export default function BookingPage() {
     },
   });
   const submit = (form) => {
-    if (createBooking.isPending || !court || !slot) return;
+    if (!user || createBooking.isPending || !court || !slot) return;
     const parsed = schema.safeParse(form);
     if (!parsed.success) {
       parsed.error.issues.forEach((issue) =>
@@ -208,7 +221,7 @@ export default function BookingPage() {
                     className={`court-choice ${courtId === item.id ? "selected" : ""}`}
                     onClick={() => {
                       setSelectedCourt(item.id);
-                      setSlot(null);
+                      setSelectedStart(null);
                       createBooking.reset();
                     }}
                     aria-pressed={courtId === item.id}
@@ -238,7 +251,7 @@ export default function BookingPage() {
                 onChange={(value) => {
                   if (value >= kabultoday()) {
                     setDate(value);
-                    setSlot(null);
+                    setSelectedStart(null);
                     createBooking.reset();
                   }
                 }}
@@ -269,34 +282,39 @@ export default function BookingPage() {
                   </button>
                 </>
               ) : slots.length ? (
-                <div className="slot-grid">
-                  {slots.map((item) => (
-                    <button
-                      type="button"
-                      key={item.start_at}
-                      className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`}
-                      disabled={item.status !== "available"}
-                      onClick={() => {
-                        setSlot(item);
-                        createBooking.reset();
-                      }}
-                      aria-pressed={slot?.start_at === item.start_at}
-                    >
-                      <strong>
-                        {timeLabel(item.start_at)} – {timeLabel(item.end_at)}
-                      </strong>
-                      <small>
-                        {slot?.start_at === item.start_at
-                          ? "انتخاب شده"
-                          : item.status === "available"
-                            ? "خالی"
-                            : item.status === "reserved"
-                              ? "رزرو شده"
-                              : "زمان گذشته"}
-                      </small>
-                    </button>
-                  ))}
-                </div>
+                <>
+                  {selectedStart && !slot && (
+                    <p role="status" className="muted">زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.</p>
+                  )}
+                  <div className="slot-grid">
+                    {slots.map((item) => (
+                      <button
+                        type="button"
+                        key={item.start_at}
+                        className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`}
+                        disabled={item.status !== "available"}
+                        onClick={() => {
+                          setSelectedStart(item.start_at);
+                          createBooking.reset();
+                        }}
+                        aria-pressed={slot?.start_at === item.start_at}
+                      >
+                        <strong>
+                          {timeLabel(item.start_at)} – {timeLabel(item.end_at)}
+                        </strong>
+                        <small>
+                          {slot?.start_at === item.start_at
+                            ? "انتخاب شده"
+                            : item.status === "available"
+                              ? "خالی"
+                              : item.status === "reserved"
+                                ? "رزرو شده"
+                                : "زمان گذشته"}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                </>
               ) : (
                 <EmptyState
                   title="زمانی موجود نیست"
@@ -340,8 +358,14 @@ export default function BookingPage() {
             </strong>
           </div>
           <hr />
-          {androidClient && (authLoading || !user) ? (
-            <p>{authLoading ? "در حال بازیابی حساب…" : <Link className="button button-primary" to="/login" state={{ from: { pathname: `/book/${slug}`, search: params.size ? `?${params}` : "" } }}>برای ثبت رزرو وارد حساب شوید</Link>}</p>
+          {authLoading ? (
+            <p role="status">در حال بازیابی حساب…</p>
+          ) : !user || createBooking.error?.response?.status === 401 ? (
+            <div className="booking-auth">
+              <p>{user ? "نشست شما پایان یافته است. دوباره وارد شوید." : "برای ثبت رزرو، وارد حساب شوید. بعد از ورود به همین انتخاب برمی‌گردید."}</p>
+              <Link className="button button-primary" to="/login" state={authState}>ورود برای ثبت رزرو</Link>
+              <p><Link className="text-link" to="/register" state={authState}>ساخت حساب</Link></p>
+            </div>
           ) : <form onSubmit={handleSubmit(submit)} noValidate>
             {demoClient && <p>این رزرو فقط برای آزمایش است و با بستن اپ پاک می‌شود.</p>}
             <label htmlFor="customer-name">نام و تخلص</label>

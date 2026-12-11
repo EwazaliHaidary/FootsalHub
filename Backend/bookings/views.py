@@ -92,15 +92,13 @@ class CustomerBookingPagination(PageNumberPagination):
 class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = BookingSerializer
     pagination_class = CustomerBookingPagination
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [PublicBookingIPThrottle, BookingPhoneThrottle]
 
     def get_throttles(self):
         return super().get_throttles() if self.request.method == "POST" else []
 
     def get_queryset(self):
-        if not self.request.user.is_authenticated:
-            return Booking.objects.none()
         return booking_queryset().filter(customer=self.request.user).order_by("-start_at", "-pk")
 
     def create(self, request, *args, **kwargs):
@@ -121,8 +119,8 @@ class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
                 return changed
             booking = create_booking_or_raise(
                 court=data["court"],
-                customer=request.user if request.user.is_authenticated else None,
-                created_by=request.user if request.user.is_authenticated else None,
+                customer=request.user,
+                created_by=request.user,
                 guest_name=data["customer_name"],
                 guest_phone=data["customer_phone"],
                 start_at=data["start_at"],

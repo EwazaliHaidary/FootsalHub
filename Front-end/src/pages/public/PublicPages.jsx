@@ -50,7 +50,7 @@ export function HomePage() {
       <div className="hero-copy">
         <p className="eyebrow light">فوتسال هاب · رزرو آسان زمین</p>
         <h1>زمین فوتسال موردنظر خود را <em>پیدا کنید</em></h1>
-        <p>سالن‌های نزدیک خود را ببینید، زمان خالی را انتخاب کنید و تنها با نام و شماره تماس رزرو نمایید.</p>
+        <p>سالن‌های نزدیک خود را ببینید، زمان خالی را انتخاب کنید و با حساب خود رزرو نمایید.</p>
         <form className="hero-search" onSubmit={submitSearch} role="search">
           <Search size={20} />
           <input name="query" aria-label="نام سالن یا شهر" placeholder="نام سالن یا شهر را بنویسید" />
@@ -58,7 +58,7 @@ export function HomePage() {
           <select id="hero-city" name="city" defaultValue="" aria-label="موقعیت خود را انتخاب کنید"><option value="">همه شهرها</option>{cities.map((city) => <option key={city} value={city}>{city}</option>)}</select>
           <button className="button button-primary" type="submit">جست‌وجوی سالن‌ها <ArrowLeft size={17} /></button>
         </form>
-        <div className="hero-proof"><span><strong>۹۰ دقیقه بازی</strong> زمان‌های روشن و مشخص</span><span><strong>بدون حساب کاربری</strong> رزرو تنها با نام و شماره تماس</span></div>
+        <div className="hero-proof"><span><strong>۹۰ دقیقه بازی</strong> زمان‌های روشن و مشخص</span><span><strong>یک حساب برای همهٔ رزروها</strong> تاریخچه در وب و اندروید</span></div>
       </div>
       <div className="hero-visual"><img src="/futsal-hero.webp" alt="زمین فوتسال" /></div>
     </section>
@@ -69,7 +69,7 @@ export function HomePage() {
     <section className="section how-section">
       <div className="how-intro"><p className="eyebrow">چگونه کار می‌کند؟</p><h2>از پیدا کردن زمین تا آغاز بازی</h2><p>همه چیز در سه گام ساده انجام می‌شود.</p><Link className="button button-dark" to="/venues">پیدا کردن سالن <ArrowLeft size={17} /></Link></div>
       <div className="steps-list">
-        {[["۰۱", "موقعیت خود را انتخاب کنید", "استان، شهر یا ساحهٔ دلخواه را انتخاب کنید.", MapPin], ["۰۲", "زمان خالی را ببینید", "زمین و تاریخ را انتخاب کنید و زمان‌های ۹۰ دقیقه‌ای را بررسی نمایید.", Clock3], ["۰۳", "رزرو را ثبت کنید", "نام و شماره تماس خود را بنویسید و تأیید رزرو را بگیرید.", Phone]].map(([number, title, copy, Icon]) => <div className="step-card" key={number}><span>{number}</span><Icon size={24} /><h3>{title}</h3><p>{copy}</p></div>)}
+        {[["۰۱", "موقعیت خود را انتخاب کنید", "استان، شهر یا ساحهٔ دلخواه را انتخاب کنید.", MapPin], ["۰۲", "زمان خالی را ببینید", "زمین و تاریخ را انتخاب کنید و زمان‌های ۹۰ دقیقه‌ای را بررسی نمایید.", Clock3], ["۰۳", "رزرو را ثبت کنید", "وارد حساب شوید، معلومات تماس را بررسی کنید و تأیید رزرو را بگیرید.", Phone]].map(([number, title, copy, Icon]) => <div className="step-card" key={number}><span>{number}</span><Icon size={24} /><h3>{title}</h3><p>{copy}</p></div>)}
       </div>
     </section>
   </>;
@@ -103,7 +103,7 @@ export function ExploreVenuesPage() {
 
 export function InfoPage({ type }) {
   const content = {
-    "how-it-works": ["چگونه رزرو کنیم؟", "سالن و زمین را انتخاب کنید، زمان خالی را ببینید و با نام و شماره تماس رزرو نمایید."],
+    "how-it-works": ["چگونه رزرو کنیم؟", "سالن و زمین را انتخاب کنید، زمان خالی را ببینید. برای ثبت رزرو وارد حساب شوید یا حساب تازه بسازید."],
     about: ["درباره فوتسال هاب", "فوتسال هاب یافتن و رزرو زمین فوتسال را برای همه آسان می‌سازد."],
     contact: ["تماس با ما", "برای پرسش دربارهٔ یک سالن، شماره تماس آن را در صفحهٔ سالن ببینید."],
   };

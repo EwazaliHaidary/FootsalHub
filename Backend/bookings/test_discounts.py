@@ -68,7 +68,7 @@ class CourtDiscountTests(TestCase):
     def test_stale_quote_rejected_and_booking_price_does_not_change_later(self):
         self.client.force_authenticate(self.manager)
         self.assertEqual(self.set_discount().status_code, 200)
-        self.client.force_authenticate(None)
+        self.client.force_authenticate(self.outsider)
         data = {"court_id": self.court.pk, "start_at": self.start_at(self.starts), "customer_name": "Fixture Customer", "customer_phone": "0791234562"}
         stale = self.client.post("/api/bookings/", {**data, "quoted_price": "1000.05"}, format="json")
         self.assertEqual(stale.status_code, 409)

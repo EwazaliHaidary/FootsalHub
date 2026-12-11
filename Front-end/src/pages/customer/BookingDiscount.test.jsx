@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, expect, test, vi } from "vitest";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { bookingService } from "../../services/bookingService";
+import { useAuth } from "../../hooks/useAuth";
 import { venueService } from "../../services/venueService";
 import BookingPage from "./BookingPage";
 
@@ -13,7 +14,12 @@ vi.mock("../../services/bookingService", () => ({
 vi.mock("../../services/venueService", () => ({
   venueService: { getBySlug: vi.fn() },
 }));
-vi.mock("../../hooks/useAuth", () => ({ useAuth: () => ({user: null}) }));
+vi.mock("../../hooks/useAuth", () => ({ useAuth: vi.fn() }));
+vi.mock("../../services/authService", () => ({ authService: { profile: vi.fn().mockResolvedValue({}) } }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAuth.mockReturnValue({ user: { id: 42 } });
+});
 afterEach(cleanup);
 
 test("booking sends the selected sale price and requires re-selection if it changes", async () => {
@@ -47,4 +53,60 @@ test("booking sends the selected sale price and requires re-selection if it chan
   await waitFor(() => expect(bookingService.availability).toHaveBeenCalledTimes(2));
   fireEvent.click(await chooseSlot());
   expect(await screen.findByText(/۸۵۰ افغانی/)).toBeInTheDocument();
+});
+
+function LoginDestination() {
+  const { state } = useLocation();
+  return <output aria-label="return-to">{state.from.pathname}{state.from.search}</output>;
+}
+
+function renderBooking(entry) {
+  const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={query}>
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/book/:slug" element={<BookingPage />} />
+        <Route path="/login" element={<LoginDestination />} />
+      </Routes>
+    </MemoryRouter>
+  </QueryClientProvider>);
+}
+
+const resumedSlot = {
+  start_at: "2030-01-02T15:30:00Z", end_at: "2030-01-02T17:00:00Z", price: "850.00",
+};
+const fixtureVenue = {
+  name: "سالن کابل", city: "کابل", courts: [{ id: 2, name: "زمین اول", price_90_minutes: "1000.00" }],
+};
+const entry = "/book/kabul?court=2&date=2030-01-02";
+
+test("a visitor can browse slots but must sign in and the choice is retained", async () => {
+  useAuth.mockReturnValue({ user: null });
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([{ ...resumedSlot, status: "available" }]);
+  renderBooking(entry);
+  fireEvent.click(await screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ }));
+  expect(screen.queryByRole("button", { name: "ثبت رزرو" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "ساخت حساب" })).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: "ورود برای ثبت رزرو" }));
+  const [path, search] = screen.getByLabelText("return-to").textContent.split("?");
+  expect(path).toBe("/book/kabul");
+  expect(Object.fromEntries(new URLSearchParams(search))).toEqual({
+    date: "2030-01-02", court: "2", start: resumedSlot.start_at,
+  });
+  expect(bookingService.create).not.toHaveBeenCalled();
+});
+
+test.each(["available", "reserved"])("post-auth selection reflects the current %s slot", async (status) => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([{ ...resumedSlot, status }]);
+  renderBooking(`${entry}&start=${encodeURIComponent(resumedSlot.start_at)}`);
+  if (status === "available") {
+    expect(await screen.findByText(/۸۵۰ افغانی/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
+  } else {
+    expect(await screen.findByText("زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
+  }
+  expect(bookingService.create).not.toHaveBeenCalled();
 });
