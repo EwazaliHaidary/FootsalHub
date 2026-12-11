@@ -128,3 +128,9 @@ docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d futsalhub_res
 ## حدود نسخهٔ حاضر
 
 درگاه پرداخت آنلاین و ارسال دعوت‌نامه/بازیابی رمز از راه ایمیل وجود ندارد. خروجی PDF از راه چاپ مرورگر با قلم فارسی ساخته می‌شود؛ API فایل PDF مستقل تولید نمی‌کند. فهرست پرداخت، بازپرداخت و هزینه در API تا ۲۰۰ مورد اخیر برمی‌گردد؛ گزارش‌ها همهٔ رکوردهای بازه را حساب می‌کنند. اطلاعات قیمت رزروهای پیش از مهاجرت معلوم نیست و با صفر تاریخی نگهداری شده است.
+
+### Venue announcements
+
+From the manager dashboard, choose **اعلامیه‌ها** and select an authorized venue. Create a draft, set the start and last display day, and select the publish checkbox to show it on that venue's public page. Dates are inclusive and follow Kabul time. Clear the checkbox to hide an announcement immediately. Owners and managers may edit only their own venues' announcements. The published text is displayed on the website; it does not send email or SMS.
+
+Existing installations must run the new migration (`docker compose exec web python manage.py migrate`) before testing the announcements page.

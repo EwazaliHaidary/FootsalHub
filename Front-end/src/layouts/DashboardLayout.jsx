@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ClipboardList,
   LayoutDashboard,
+  Megaphone,
   ShieldCheck,
   UsersRound,
   Wallet,
@@ -26,6 +27,7 @@ const managerLinks = [
   ["مشتریان", "/manager/customers", UsersRound, "view"],
   ["مالی", "/manager/finance", Wallet, "payment"],
   ["گزارش‌ها", "/manager/reports", BarChart3, "report"],
+  ["اعلامیه‌ها", "/manager/announcements", Megaphone, "announcement"],
   ["کارکنان", "/manager/staff", ShieldCheck, "staff"],
 ];
 

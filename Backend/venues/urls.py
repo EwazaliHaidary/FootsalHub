@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .announcements import (ManagedAnnouncementDetailAPIView, ManagedAnnouncementsAPIView, PublicAnnouncementsAPIView)
+
 from .views import (CourtDetailAPIView, CourtListCreateAPIView, ManagedVenueDetailAPIView,
                     ManagedVenueListAPIView, MembershipDetailAPIView, MembershipListCreateAPIView, ScheduleDetailAPIView,
                     ScheduleExceptionDetailAPIView, ScheduleExceptionListCreateAPIView,
@@ -22,5 +24,8 @@ urlpatterns = [
     path("manage/<int:venue_id>/memberships/", MembershipListCreateAPIView.as_view(), name="membership-list"),
     path("manage/<int:venue_id>/staff/", StaffAccountAPIView.as_view(), name="staff-create"),
     path("memberships/<int:pk>/", MembershipDetailAPIView.as_view(), name="membership-detail"),
+    path("manage/<int:venue_id>/announcements/", ManagedAnnouncementsAPIView.as_view(), name="manage-announcements"),
+    path("manage/<int:venue_id>/announcements/<int:pk>/", ManagedAnnouncementDetailAPIView.as_view(), name="manage-announcement-detail"),
+    path("<slug:slug>/announcements/", PublicAnnouncementsAPIView.as_view(), name="public-announcements"),
     path("<slug:slug>/", VenueDetailAPIView.as_view(), name="venue-detail"),
 ]

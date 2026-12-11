@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Clock3, MapPin, Phone } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import VenueAnnouncementList from "../../components/VenueAnnouncementList";
 import { EmptyState } from "../../components/ui";
 import { venueService } from "../../services/venueService";
 
@@ -62,6 +63,7 @@ export default function VenueDetailsPage() {
           )}
         </div>
       </section>
+      <VenueAnnouncementList key={venue.slug} slug={venue.slug} />
       <section className="detail-section">
         <div className="detail-section-heading">
           <p className="eyebrow">زمین‌های این سالن</p>

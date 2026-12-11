@@ -217,3 +217,24 @@ class CourtScheduleException(models.Model):
 
     def __str__(self):
         return f"{self.court.name} - {self.date}"
+
+
+class VenueAnnouncement(models.Model):
+    venue = models.ForeignKey(Venue, on_delete=models.CASCADE, related_name="announcements")
+    title = models.CharField(max_length=120)
+    body = models.TextField(max_length=1200)
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    is_published = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-starts_on", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ends_on__gte=models.F("starts_on")),
+                name="venue_announcement_valid_dates",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["venue", "is_published", "starts_on", "ends_on"], name="venue_announce_visibility"),
+        ]

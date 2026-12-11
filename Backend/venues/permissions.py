@@ -24,7 +24,7 @@ def can(user, venue, capability):
     receptionist = role == VenueMembership.Role.RECEPTIONIST
     if capability == "view":
         return True
-    if capability in {"operations", "court", "schedule", "customer"}:
+    if capability in {"operations", "court", "schedule", "customer", "announcement"}:
         return owner or manager
     if capability == "settings":
         return owner

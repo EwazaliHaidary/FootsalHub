@@ -2475,3 +2475,13 @@ td small {
     justify-self: start;
   }
 }
+
+.announcement-copy p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.announcement-copy {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.announcement-copy > div { min-width: 0; }

@@ -170,7 +170,7 @@ class VenueSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = request.user if request else None
         member = membership_for(user, obj)
-        return {"role": member.role if member else ("superuser" if user and user.is_superuser else None), **{capability: can(user, obj, capability) for capability in ("settings", "court", "schedule", "booking", "cancel", "finance_view", "payment", "expense", "report", "staff")}}
+        return {"role": member.role if member else ("superuser" if user and user.is_superuser else None), **{capability: can(user, obj, capability) for capability in ("settings", "announcement", "court", "schedule", "booking", "cancel", "finance_view", "payment", "expense", "report", "staff")}}
 
     def validate_image(self, value):
         if value.size > 2 * 1024 * 1024:

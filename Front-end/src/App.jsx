@@ -57,6 +57,7 @@ const ReportsPage = lazyNamed(() => import("./pages/manager/InsightsPages"), "Re
 const CustomersPage = lazyNamed(() => import("./pages/manager/RecordsPages"), "CustomersPage");
 const FinancePage = lazyNamed(() => import("./pages/manager/RecordsPages"), "FinancePage");
 const BookingCalendarPage = lazyNamed(() => import("./pages/manager/CalendarPage"), "BookingCalendarPage");
+const AnnouncementsPage = lazy(() => import("./pages/manager/AnnouncementsPage"));
 const StaffPage = lazyNamed(() => import("./pages/manager/StaffPage"), "StaffPage");
 const ExploreVenuesPage = lazyNamed(
   () => import("./pages/public/PublicPages"),
@@ -131,6 +132,7 @@ export default function App() {
                   <Route path="finance" element={<FinancePage />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="staff" element={<StaffPage />} />
+                  <Route path="announcements" element={<AnnouncementsPage />} />
                 </Route>
               </Route>
 
