@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "../../components/ui";
 import { authService } from "../../services/authService";
+import { ThemeButton } from "../../mobile/theme";
 import { androidClient } from "../../mobile/platform";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -117,7 +118,7 @@ export default function AuthPage({ mode = "login" }) {
         <span>فوتسال هاب · ورود امن مدیران</span>
       </div>}
       <main className="auth-panel">
-        {androidClient && <Link className="app-back" to="/">بازگشت به خانه</Link>}
+        {androidClient && <div className="app-auth-bar"><Link className="app-back" to="/">بازگشت به خانه</Link><ThemeButton /></div>}
         <div className="auth-card">
           <p className="eyebrow">
             {isRegister ? "ساخت حساب" : "خوش آمدید"}

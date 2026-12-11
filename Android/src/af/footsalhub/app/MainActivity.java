@@ -3,12 +3,14 @@ package af.footsalhub.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
-import android.view.ViewGroup;
+import android.view.View;
+import android.view.WindowInsetsController;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.JsPromptResult;
@@ -19,6 +21,8 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -30,24 +34,80 @@ public final class MainActivity extends Activity {
     private static final String SAVE = "fh-save-png:";
     private static final int SAVE_FILE = 4;
     private WebView web;
+    private FrameLayout canvas;
     private byte[] receipt;
+    private volatile String serverOrigin;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#F4F7F2"));
-        web.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+        canvas = new FrameLayout(this);
+        setContentView(canvas);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            canvas.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                return WindowInsets.CONSUMED;
+            });
+        }
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            == Configuration.UI_MODE_NIGHT_YES;
+        applyTheme(getPreferences(MODE_PRIVATE).getBoolean("dark", night));
+        String candidate = AppConfig.ORIGIN.isEmpty() ? getPreferences(MODE_PRIVATE).getString("server", "") : AppConfig.ORIGIN;
+        serverOrigin = ServerOrigin.parse(candidate);
+        if (serverOrigin == null) requestServer();
+        else openClient(state);
+    }
+
+    private void requestServer() {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setTextDirection(View.TEXT_DIRECTION_LTR);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setHint("https://");
+        FrameLayout box = new FrameLayout(this);
+        int padding = (int) (22 * getResources().getDisplayMetrics().density);
+        box.setPadding(padding, 0, padding, 0);
+        box.addView(field);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("اتصال به سرور فوتسال هاب")
+            .setMessage("آدرس HTTPS سرور خودت را وارد کن. مثال: https://example.com")
+            .setView(box).setCancelable(false)
+            .setNegativeButton("بستن اپ", (ignored, which) -> finish())
+            .setPositiveButton("اتصال", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String origin = ServerOrigin.parse(field.getText().toString());
+            if (origin == null) { field.setError("فقط آدرس HTTPS، بدون مسیر یا نام کاربری."); return; }
+            serverOrigin = origin;
+            getPreferences(MODE_PRIVATE).edit().putString("server", origin).apply();
+            dialog.dismiss();
+            openClient(null);
+        }));
+        dialog.show();
+    }
+
+    private void applyTheme(boolean dark) {
+        int color = Color.parseColor(dark ? "#101D19" : "#F4F7F2");
+        canvas.setBackgroundColor(color);
+        if (web != null) web.setBackgroundColor(color);
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
             }
-            return WindowInsets.CONSUMED;
-        });
-        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
-        else getWindow().setStatusBarColor(Color.WHITE);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(dark ? 0 :
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+    }
+
+    private void openClient(Bundle state) {
+        web = new WebView(this);
+        web.setBackgroundColor(Color.TRANSPARENT);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -72,7 +132,8 @@ public final class MainActivity extends Activity {
                 return null;
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (withinBundle(Uri.parse(url))) view.evaluateJavascript("window.__footAndroid = true", null);
+                if (withinBundle(Uri.parse(url))) view.evaluateJavascript(
+                    "window.__footAndroid = true; window.dispatchEvent(new Event('fh-android-ready'));", null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -85,7 +146,15 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public boolean onJsPrompt(WebView view, String url, String message, String data, JsPromptResult result) {
-                if (!withinBundle(Uri.parse(url)) || !message.startsWith(SAVE) || receipt != null
+                if (!withinBundle(Uri.parse(url))) { result.cancel(); return true; }
+                if ("fh-theme:dark".equals(message) || "fh-theme:light".equals(message)) {
+                    boolean dark = "fh-theme:dark".equals(message);
+                    applyTheme(dark);
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("dark", dark).apply();
+                    result.confirm("ok");
+                    return true;
+                }
+                if (!message.startsWith(SAVE) || receipt != null
                     || data == null || data.length() > 12_000_000) { result.cancel(); return true; }
                 String name = message.substring(SAVE.length());
                 if (!name.matches("footsalhub-booking-[a-zA-Z0-9-]{1,80}\\.png")) { result.cancel(); return true; }
@@ -102,12 +171,12 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        setContentView(web, new ViewGroup.LayoutParams(-1, -1));
-        if (state == null || web.restoreState(state) == null) web.loadUrl(AppConfig.ORIGIN + ROOT + "index.html");
+        canvas.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        if (state == null || web.restoreState(state) == null) web.loadUrl(serverOrigin + ROOT + "index.html");
     }
 
     private boolean sameOrigin(Uri url) {
-        Uri origin = Uri.parse(AppConfig.ORIGIN);
+        Uri origin = Uri.parse(serverOrigin);
         return "https".equals(url.getScheme()) && origin.getEncodedAuthority().equals(url.getEncodedAuthority());
     }
 
@@ -148,12 +217,12 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        web.saveState(state);
+        if (web != null) web.saveState(state);
         super.onSaveInstanceState(state);
     }
 
     @Override public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 }

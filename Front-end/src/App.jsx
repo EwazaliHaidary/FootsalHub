@@ -7,6 +7,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import DashboardLayout from "./layouts/DashboardLayout";
 import PublicLayout from "./layouts/PublicLayout";
 import { androidClient } from "./mobile/platform";
+import { AndroidThemeProvider } from "./mobile/theme";
 import MobileLayout, { MobileHome } from "./mobile/MobileLayout";
 
 const Router = androidClient ? HashRouter : BrowserRouter;
@@ -91,6 +92,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <AndroidThemeProvider>
         <Router>
           <Suspense
             fallback={<div className="route-loading">در حال بارگذاری فوتسال هاب…</div>}
@@ -151,6 +153,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </Router>
+        </AndroidThemeProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

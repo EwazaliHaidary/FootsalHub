@@ -37,3 +37,48 @@
 .auth-app .auth-panel{display:grid;gap:14px;max-width:460px;margin:auto;padding:0}
 .auth-app .auth-card{box-shadow:0 12px 35px #14342116}
 .mobile-client .app-settings{margin-inline:16px;display:flex;gap:8px;flex-wrap:wrap}
+
+/* Native system insets bound the WebView. These gutters are the app's own breathing room. */
+:root[data-fh-theme="light"],:root[data-fh-theme="light"] body{background:#f4f7f2}
+.mobile-client{padding-top:max(12px,env(safe-area-inset-top));font-family:"Vazirmatn",Tahoma,sans-serif}
+.app-top{top:max(8px,env(safe-area-inset-top));margin-inline:12px;border:1px solid #dfe9de;border-radius:19px;padding:5px 11px;min-height:57px;box-shadow:0 3px 15px #0c292409}
+.app-top-end,.app-auth-bar{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.app-theme-toggle{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:14px;border:1px solid #dce6db;background:#f5faf1;color:#294638}
+.app-demo{margin:9px 12px 0;border-radius:12px}
+.app-main{padding-bottom:calc(116px + env(safe-area-inset-bottom))}
+.app-tabs{bottom:max(12px,env(safe-area-inset-bottom));inset-inline:12px;padding:9px 5px 5px;border:1px solid #d9e5d8;border-radius:22px;box-shadow:0 7px 25px #0b251424}
+.app-tabs a{margin:0 1px}
+.app-tabs a.selected-tab{background:#e6f6dd;color:#153f21;font-weight:900}
+.app-tab-ball{position:absolute;left:0;top:-14px;width:28px;height:28px;display:grid;place-items:center;background:#c6fa64;border-radius:50%;border:2px solid #fff;box-shadow:0 3px 6px #102b2850;pointer-events:none;visibility:hidden;z-index:1}
+.app-auth-bar{margin-bottom:2px}
+.app-top .brand-mark{gap:5px}
+@media (max-width:350px){.app-top,.app-tabs{margin-inline:0}.app-top{margin-inline:8px}.app-tag{font-size:.63rem;padding:4px 6px}.app-top-end{gap:4px}.app-top .brand-mark{font-size:14px}.app-tabs{inset-inline:8px}}
+
+:root[data-fh-theme="dark"],:root[data-fh-theme="dark"] body{background:#101d19;color:#edf6ee;color-scheme:dark}
+[data-fh-theme="dark"] .mobile-client{--ink:#eef7ee;--paper:#101d19;--surface:#192c25;--edge:#365146;--muted:#bacfc0;--mint:#a9ec89}
+[data-fh-theme="dark"] .mobile-client :is(.app-top,.app-tabs,.app-search,.app-nearby a,.venue-card,.venue-card-body,.listing-toolbar,.search-control,.select-control,.court-card,.booking-step,.booking-summary,.booking-success,.empty-state,.dashboard-card,.metric-card,.reservation-receipt,.solar-input,.solar-popover,.info-page,.detail-hero-copy,.detail-section,.venue-announcements,.venue-announcement,[class*="booking-table"]) {
+  background:var(--surface);color:var(--ink);border-color:var(--edge)
+}
+[data-fh-theme="dark"] .mobile-client :is(.page-hero,.dashboard-intro,.detail-hero-image,.venue-image-placeholder,.slot-choice,.court-choice,.reservation-receipt dl>div){background:#21382e;color:#f1fff3;border-color:#39594c}
+[data-fh-theme="dark"] .mobile-client :is(.slot-choice.selected,.court-choice.selected){background:#294f39;border-color:#a9ec89;color:#f3fff5}
+[data-fh-theme="dark"] .mobile-client :is(.app-search button,.eyebrow,.text-link,.back-link,.detail-location,.detail-section h2){color:var(--mint)}
+[data-fh-theme="dark"] .mobile-client :is(.app-tabs a,.venue-place,.venue-address,.venue-description,.muted,.booking-step small,.page-hero p,.listing-meta,.summary-line,.summary-court,.reservation-receipt dt,.booking-success dt,.dashboard-intro p,.metric-card p,.metric-card small){color:var(--muted)}
+[data-fh-theme="dark"] .mobile-client :is(input,select,textarea,.app-theme-toggle,.button-outline),[data-fh-theme="dark"] .auth-app :is(input,.app-theme-toggle){background:#172b23;color:#edf6ee;border-color:#456458}
+[data-fh-theme="dark"] .mobile-client .app-search input{background:transparent}
+[data-fh-theme="dark"] .mobile-client .app-tabs a.selected-tab{background:#284b38;color:#dcf9d7}
+[data-fh-theme="dark"] .mobile-client .app-tag{background:#294637;color:#dcf9d7}
+[data-fh-theme="dark"] .mobile-client .app-demo{background:#47351a;color:#ffe1a0}
+[data-fh-theme="dark"] .mobile-client .app-tab-ball{border-color:#192c25}
+[data-fh-theme="dark"] .auth-page.auth-app,[data-fh-theme="dark"] .route-loading{background:#101d19;color:#ecf7ee}
+[data-fh-theme="dark"] .auth-app .auth-card{background:#192c25;border-color:#365146;color:#ecf7ee}
+[data-fh-theme="dark"] :is(.auth-app,.mobile-client) :is(h2,h3,dt,dd,label,strong){color:inherit}
+[data-fh-theme="dark"] .auth-app :is(.auth-card>p,.auth-switch,.password-field button){color:#bed4c5}
+[data-fh-theme="dark"] :is(.auth-app,.mobile-client) :is(.field-error,.form-error){color:#ffb4b1}
+[data-fh-theme="dark"] :is(.auth-app,.mobile-client) :focus-visible{outline-color:#a9ec89}
+.mobile-client :is(.page-shell,.venue-detail,.booking-page){padding:18px 0 20px;margin-inline:16px}
+.mobile-client .page-hero{padding:19px 17px;margin-bottom:14px;background:#e7f0e5}
+.mobile-client :is(.page-hero,.booking-heading,.dashboard-intro,.detail-hero-copy) h1{font-size:clamp(1.45rem,6.4vw,2rem);line-height:1.5;letter-spacing:0}
+.mobile-client .page-hero p:not(.eyebrow){font-size:.9rem;margin-top:7px;line-height:1.8}
+.mobile-client .booking-success{margin:18px 16px;padding:20px 16px}
+[data-fh-theme="dark"] .mobile-client :is(.page-hero,.booking-heading,.dashboard-intro,.detail-hero-copy,.booking-success,.info-page) h1,[data-fh-theme="dark"] .auth-app .auth-card>h2{color:#f4fff6}
+[data-fh-theme="dark"] .mobile-client :is(.select-control>span,.search-control input::placeholder,.booking-heading>p:not(.eyebrow),.info-page>p){color:#bacfc0}

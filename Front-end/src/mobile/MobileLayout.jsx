@@ -1,9 +1,11 @@
-import { ArrowDownLeft, CalendarDays, ChevronRight, House, MapPin, Search, UserRound } from "lucide-react";
+import { ArrowDownLeft, ChevronRight, MapPin, Search } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { demoClient } from "./platform";
+import FootballTabs from "./FootballTabs";
+import { ThemeButton } from "./theme";
 
 export default function MobileLayout() {
   const { user, logout } = useAuth();
@@ -19,7 +21,7 @@ export default function MobileLayout() {
     <header className="app-top">
       {topLevel ? <Link to="/" aria-label="صفحهٔ اصلی"><BrandMark /></Link>
         : <button type="button" className="app-back" onClick={() => navigate(parent)}><ChevronRight size={20} /> بازگشت</button>}
-      <span className="app-tag"><i /> {demoClient ? "نسخهٔ نمایشی" : "رزرو فوتسال"}</span>
+      <div className="app-top-end"><span className="app-tag"><i /> {demoClient ? "نمایشی" : "رزرو فوتسال"}</span><ThemeButton /></div>
     </header>
     {demoClient && <p className="app-demo" role="note">سالون‌ها و رزروها ساختگی‌اند. معلومات واقعی وارد نکنید.</p>}
     <main key={pathname} className="app-main"><Outlet />
@@ -35,12 +37,7 @@ export default function MobileLayout() {
         {exitFailed && <p className="form-error" role="alert">خروج از حساب انجام نشد. اتصال را بررسی کنید و دوباره کوشش کنید.</p>}
       </div>}
     </main>
-    <nav className="app-tabs" aria-label="منوی اپ">
-      {[[House, "/", "خانه", true], [Search, "/venues", "سالون‌ها", false],
-        [CalendarDays, "/account/bookings", "رزروهای من", false],
-        [UserRound, user ? "/account" : "/login", "حساب من", true]].map(([Icon, to, label, end]) =>
-        <NavLink key={label} end={end} to={to}><Icon size={23} aria-hidden="true" /><span>{label}</span></NavLink>)}
-    </nav>
+    <FootballTabs pathname={pathname} user={user} />
   </div>;
 }
 
