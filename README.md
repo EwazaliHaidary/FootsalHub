@@ -1,6 +1,6 @@
 # فوتسال هاب (FutsalHub)
 
-فوتسال هاب یک سیستم رزرو عمومی و مدیریت چندسالنی است. مشتری بدون ساخت حساب، زمین و زمان آزاد را انتخاب می‌کند و با نام و شماره تماس رزرو می‌سازد. هر سالن با عضویت‌های مستقل مدیریت می‌شود. API با Django/DRF، دیتابیس مشترک PostgreSQL و رابط با React/Vite ساخته شده است.
+فوتسال هاب یک سیستم رزرو عمومی و مدیریت چندسالنی است. مشتری ثبت‌شده از یک حساب مشترک در وب و اندروید استفاده می‌کند؛ وب هنوز مسیر رزرو مهمان را هم دارد. هر سالن با عضویت‌های مستقل مدیریت می‌شود. API با Django/DRF، دیتابیس مشترک PostgreSQL و رابط با React/Vite ساخته شده است.
 
 ## پیش‌نیاز و راه‌اندازی
 
@@ -14,11 +14,13 @@ docker compose up -d --build
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 cd Front-end
-npm install
+npm ci
 npm run dev
 ```
 
-وب‌سایت در `http://localhost:5173`، API در `http://localhost:8001/api/` و Django Admin در `http://localhost:8001/admin/` است. برای میزبان دیگر، در `Front-end/.env` مقدار `VITE_API_BASE_URL` را تنظیم و Vite را دوباره اجرا کنید. در HTTPS، `JWT_COOKIE_SECURE=True`، مبدأهای دقیق CORS/CSRF و cache مشترک برای محدودیت درخواست لازم است. تنظیمات production در `Backend/config/settings/production.py` است.
+وب‌سایت در `http://localhost:5173`، API در `http://localhost:8001/api/` و Django Admin در `http://localhost:8001/admin/` است. برای ورود محلی، وب و API را هر دو با `localhost` باز کنید؛ `localhost` را با `127.0.0.1` مخلوط نکنید. اگر پورت یا میزبان را تغییر می‌دهید، در `Front-end/.env` مقصد `VITE_API_BASE_URL` را تنظیم و Vite را دوباره اجرا کنید. متغیرهای Vite از فایل `.env` ریشهٔ پروژه بار نمی‌شوند. PostgreSQL و Django در Compose آزمایشی به‌صورت پیش‌فرض فقط از خود کمپیوتر میزبان در دسترس‌اند.
+
+برای سرور، `config.settings.production`، HTTPS، مبدأهای دقیق CORS/CSRF و cache مشترک برای کنترل تلاش ورود لازم‌اند. Compose بالا تنظیم انتشار عمومی نیست. اگر وب و API زیر یک دامنه‌اند، وب را با `VITE_API_BASE_URL=/api` بسازید و مسیرهای `/api/` و `/admin/` را از مسیرهای React جدا کنید. برای Android، [راهنمای ساخت و آزمایش Connect](Android/README.md) را ببینید.
 
 ## راهنمای مدیر کل
 
@@ -47,9 +49,11 @@ npm run dev
 - **کارکنان `/manager/staff`:** مالک حساب کارمند می‌سازد یا حساب موجود را در عضویت سالن وصل می‌کند. نقش، مجوزهای مالی/پرداخت/لغو و فعال‌بودن عضویت قابل تغییر است. غیرفعال‌سازی، تاریخچه را حذف نمی‌کند.
 - **حساب `/account/settings`:** پروفایل و رمز عبور را تغییر دهید. تغییر رمز توکن‌های تازه‌سازی قبلی را باطل می‌کند.
 
-## راهنمای مشتری عمومی
+## راهنمای مشتری
 
-از `/venues` سالن را بر اساس ولایت، شهر، ناحیه یا نام پیدا کنید. زمین و تاریخ خورشیدی را برگزینید؛ زمان‌های آزاد ۹۰ دقیقه‌ای نشان داده می‌شود. نام و شماره تماس افغانستان را وارد و رزرو را ثبت کنید. حساب یا ایمیل لازم نیست. پس از موفقیت، شماره مرجع `FH-########` و قیمت توافق‌شده دیده می‌شود. رزرو عمومی بی‌درنگ تأیید می‌شود. اگر کسی همان زمان را هم‌زمان بگیرد، HTTP 409 می‌آید و باید زمان دیگری انتخاب شود.
+برای نگهداری تاریخچه، در `/register` نام، نام خانوادگی، شمارهٔ موبایل افغانستان و رمز عبور را وارد کنید. ایمیل اختیاری است. بعد از آن با شماره و رمز خود وارد شوید. در اندروید نسخهٔ Connect، ثبت‌نام یا ورود پیش از رزرو الزامی است. «رزروهای من» تاریخچهٔ همان حساب را در وب و اندروید نشان می‌دهد. در جزئیات رزرو، کارت PNG را با شمارهٔ رزرو، سالون، زمین، وقت کابل، وضعیت و مبلغ ثبت‌شده ذخیره کنید. شمارهٔ موبایل و ایمیل روی کارت نیست و سیستم مالکیت آن‌ها را تأیید نمی‌کند.
+
+برای رزرو مهمان در وب، از `/venues` سالن را بر اساس ولایت، شهر، ناحیه یا نام پیدا کنید. زمین و تاریخ خورشیدی را برگزینید؛ زمان‌های آزاد ۹۰ دقیقه‌ای نشان داده می‌شود. نام و شماره تماس افغانستان را وارد و رزرو را ثبت کنید. حساب یا ایمیل لازم نیست. پس از موفقیت، شماره مرجع `FH-########` و قیمت توافق‌شده دیده می‌شود. رزرو عمومی بی‌درنگ تأیید می‌شود. اگر کسی همان زمان را هم‌زمان بگیرد، HTTP 409 می‌آید و باید زمان دیگری انتخاب شود.
 
 ## ساختار داده و قواعد
 
@@ -80,13 +84,14 @@ npm run dev
 | --- | --- |
 | هویت | `auth/register/`, `auth/login/`, `auth/token/refresh/`, `auth/logout/`, `auth/me/`, `auth/profile/`, `auth/password/` |
 | عمومی | `venues/`, `venues/locations/`, `venues/cities/`, `venues/{slug}/`, `bookings/availability/`, `bookings/` |
+| حساب مشتری | `GET bookings/` (تاریخچهٔ خصوصی)، `bookings/summary/` (آمار و رزروهای نزدیک)، `bookings/{id}/` (جزئیات) |
 | سالن | `venues/manage/`, `venues/manage/{id}/`, `venues/manage/{id}/courts/`, `venues/courts/{id}/`, `venues/courts/{id}/schedules/`, `venues/schedules/{id}/`, `venues/courts/{id}/exceptions/`, `venues/exceptions/{id}/` |
 | کارکنان | `venues/manage/{id}/memberships/`, `venues/memberships/{id}/`, `venues/manage/{id}/staff/` |
 | رزرو مدیر | `bookings/manage/`, `bookings/manage/manual/`, `bookings/{id}/`, `bookings/{id}/status/` |
 | داشبورد و سوابق سالن | `bookings/manage/venues/{id}/dashboard/`, `customers/`, `payments/`, `refunds/`, `expenses/`, `reports/` (همه پس از پیشوند سالن) |
 | مدیر کل | `platform/overview/`, `platform/users/`, `platform/venues/onboard/`, `platform/reports/` |
 
-فیلترهای رزرو مدیر: `venue`, `court`, `date`, `start`, `end`, `status`, `source`, `search`. گزارش: `start`, `end`, `court`, `export=xlsx`. تاریخ API میلادی `YYYY-MM-DD` است و رابط آن را از/به تقویم خورشیدی تبدیل می‌کند. فهرست‌های DRF صفحه‌بندی ۲۰ رکوردی دارند؛ رابط رزرو همهٔ صفحه‌ها را برای نمای انتخابی می‌خواند.
+فیلترهای رزرو مدیر: `venue`, `court`, `date`, `start`, `end`, `status`, `source`, `search`. گزارش: `start`, `end`, `court`, `export=xlsx`. تاریخ API میلادی `YYYY-MM-DD` است و رابط آن را از/به تقویم خورشیدی تبدیل می‌کند. فهرست‌های DRF به‌صورت پیش‌فرض ۲۰ رکورد در صفحه دارند؛ تاریخچهٔ مشتری صفحه‌به‌صفحه و آمار حساب از همهٔ رزروهای همان حساب محاسبه می‌شود.
 
 ## بررسی و عیب‌یابی
 

@@ -47,6 +47,67 @@ class TenantManagementTests(TestCase):
         self.assertEqual(self.client.get(f"/api/bookings/manage/?venue={self.other.id}").data["count"], 0)
         self.assertEqual(self.client.post("/api/bookings/manage/manual/", {"court_id": self.other_court.id, "start_at": self.start.isoformat(), "guest_name": "کریم", "guest_phone": "0791234569"}, format="json").status_code, 404)
 
+    def test_two_managers_only_see_their_own_venue_and_bookings(self):
+        other_manager = User.objects.create_user("manager-b", password="Strong-password-123!")
+        VenueMembership.objects.create(venue=self.other, user=other_manager, role="manager")
+        for manager, own, foreign, own_booking in (
+            (self.manager, self.venue, self.other, self.booking),
+            (other_manager, self.other, self.venue, self.other_booking),
+        ):
+            with self.subTest(manager=manager.username):
+                self.auth(manager)
+                venues = self.client.get("/api/venues/manage/")
+                self.assertEqual(venues.status_code, 200)
+                self.assertEqual([row["id"] for row in venues.data["results"]], [own.id])
+                bookings = self.client.get("/api/bookings/manage/")
+                self.assertEqual(bookings.status_code, 200)
+                self.assertEqual([row["id"] for row in bookings.data["results"]], [own_booking.id])
+                base = "/api/bookings/manage/venues/"
+                self.assertEqual(self.client.get(f"{base}{own.id}/dashboard/").status_code, 200)
+                self.assertEqual(self.client.get(f"{base}{foreign.id}/dashboard/").status_code, 404)
+
+    def test_customer_cancellation_reopens_slot_and_preserves_financial_history(self):
+        customer = User.objects.create_user("original-customer", password="Strong-password-123!")
+        self.booking.customer = customer
+        self.booking.save(update_fields=["customer"])
+        payment_url = f"/api/bookings/manage/venues/{self.venue.id}/payments/"
+        refunds_url = f"/api/bookings/manage/venues/{self.venue.id}/refunds/"
+        payment_payload = {"booking_id": self.booking.id, "amount": "300.00", "method": "cash"}
+
+        self.auth(self.finance)
+        payment = self.client.post(payment_url, payment_payload, format="json")
+        self.assertEqual(payment.status_code, 201)
+
+        self.auth(customer)
+        cancelled = self.client.post(f"/api/bookings/{self.booking.id}/status/", {"status": "cancelled"})
+        self.assertEqual(cancelled.status_code, 200)
+        history = self.client.get("/api/bookings/").data["results"]
+        self.assertEqual([(row["id"], row["status"], row["agreed_price"]) for row in history],
+                         [(self.booking.id, "cancelled", "900.00")])
+        self.assertIsNone(history[0]["payment_status"])
+
+        self.auth(self.finance)
+        self.assertEqual(self.client.post(payment_url, payment_payload, format="json").status_code, 400)
+        self.assertEqual(list(Payment.objects.filter(booking=self.booking).values_list("amount", flat=True)),
+                         [Decimal("300.00")])
+        refund_payload = {"payment_id": payment.data["id"], "amount": "300.00", "notes": "لغو رزرو"}
+        self.assertEqual(self.client.post(refunds_url, refund_payload, format="json").status_code, 201)
+        self.assertEqual(self.client.post(refunds_url, refund_payload, format="json").status_code, 400)
+        today = timezone.localdate().isoformat()
+        report = self.client.get(f"/api/bookings/manage/venues/{self.venue.id}/reports/?start={today}&end={self.day}")
+        self.assertEqual(report.data["summary"]["booking_value"], "0.00")
+        self.assertEqual(report.data["finance"]["net_cash_result"], "0.00")
+
+        self.auth(self.owner)
+        new_booking = self.client.post("/api/bookings/manage/manual/", {
+            "court_id": self.court.id,
+            "start_at": self.start.isoformat(),
+            "guest_name": "مشتری آزمایشی",
+            "guest_phone": "0791234569",
+        }, format="json")
+        self.assertEqual(new_booking.status_code, 201)
+        self.assertNotEqual(new_booking.data["id"], self.booking.id)
+
     def test_role_permissions_and_price_history(self):
         self.auth(self.receptionist)
         self.assertEqual(self.client.get(f"/api/bookings/manage/venues/{self.venue.id}/reports/").status_code, 403)
