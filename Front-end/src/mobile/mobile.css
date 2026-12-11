@@ -1,0 +1,39 @@
+.mobile-client{--ink:#0c2924;--deep:#071c19;--accent:#c6fa64;--paper:#f4f7f2;min-height:100dvh;background:var(--paper);color:var(--ink)}
+.app-top{position:sticky;top:0;z-index:12;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;padding:10px 18px;border-bottom:1px solid #e4ebe3;min-height:62px}
+.app-top .brand-mark{color:var(--ink)}
+.app-back,.app-tag{display:inline-flex;align-items:center;gap:6px;font-weight:800}
+.app-back{min-height:44px}
+.app-tag{font-size:.72rem;background:#edf6e7;color:#24423a;padding:6px 9px;border-radius:40px;white-space:nowrap}
+.app-tag i{width:7px;height:7px;border-radius:50%;background:#39852b}
+.app-demo{padding:8px 18px;font-size:.8rem;margin:0;background:#fff0cd;color:#624000}
+.app-main{max-width:720px;margin:auto;padding-bottom:96px}
+.app-home{padding:15px 16px}
+.app-hero{min-height:305px;border-radius:26px;background:linear-gradient(0deg,#071c19 4%,#071c19bb 53%,#071c1944),var(--app-hero) center/cover;display:flex;align-items:flex-end;padding:22px;color:#fff;overflow:hidden}
+.app-hero-copy p{color:#e2f8de;font-size:.85rem;margin:0 0 .45rem}
+.app-hero h1{font-size:clamp(1.65rem,7vw,2.45rem);font-weight:900;line-height:1.5;margin:0 0 15px}
+.app-hero em{color:var(--accent);font-style:normal}
+.app-primary{background:var(--accent);color:#132819;border-radius:15px;display:inline-flex;align-items:center;gap:12px;min-height:48px;padding:0 15px;font-weight:900}
+.app-search{display:flex;align-items:center;gap:9px;margin:14px 0 24px;padding:5px 12px;border-radius:17px;border:1px solid #dce6db;background:#fff}
+.app-search input{border:0;padding:9px 0;min-width:0;width:100%;font-size:16px;background:transparent;color:inherit}
+.app-search button{color:#285747;font-size:.84rem;font-weight:900;min-height:44px;white-space:nowrap}
+.app-nearby h2{font-weight:900;font-size:1.24rem;margin:2px 0 12px}
+.app-nearby>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.app-nearby a{display:flex;align-items:center;gap:8px;min-height:51px;padding:8px 13px;border:1px solid #dce6db;background:#fff;border-radius:15px;font-weight:800}
+.app-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;bottom:0;inset-inline:0;z-index:20;padding:6px 8px max(7px,env(safe-area-inset-bottom));background:#fff;box-shadow:0 -4px 24px #0b251415}
+.app-tabs a{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;min-height:52px;border-radius:14px;margin:0 2px;font-size:.71rem;color:#40594f;text-align:center}
+.app-tabs a.active{background:#e6f6dd;color:#153f21;font-weight:900}
+.mobile-client :focus-visible{outline:3px solid #287356;outline-offset:3px}
+.mobile-client .button,.mobile-client select,.mobile-client input:not([type=checkbox]){min-height:44px}
+.mobile-client .venue-grid{grid-template-columns:minmax(0,1fr)}
+.mobile-client .venue-card{border-radius:20px}
+.mobile-client .page-shell,.mobile-client .venue-detail{width:auto;margin-inline:16px}
+.mobile-client .page-hero{border-radius:20px}
+.mobile-client .listing-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mobile-client .search-control{grid-column:1/-1}
+.mobile-client .listing-toolbar select{width:100%;min-width:0}
+.mobile-client .booking-grid,.mobile-client .venue-detail-hero{min-width:0;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:no-preference){.app-main{animation:app-enter .25s ease-out}@keyframes app-enter{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}}
+.auth-page.auth-app{display:block;background:#f4f7f2;min-height:100dvh;padding:18px}
+.auth-app .auth-panel{display:grid;gap:14px;max-width:460px;margin:auto;padding:0}
+.auth-app .auth-card{box-shadow:0 12px 35px #14342116}
+.mobile-client .app-settings{margin-inline:16px;display:flex;gap:8px;flex-wrap:wrap}

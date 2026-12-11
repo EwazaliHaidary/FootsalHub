@@ -46,3 +46,8 @@ Thumbs.db
 # Logs
 logs/
 *.log
+
+# Android local builds and signing files
+/Android/build/
+*.jks
+*.keystore

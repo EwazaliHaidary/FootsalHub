@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "../../components/ui";
 import { authService } from "../../services/authService";
+import { androidClient } from "../../mobile/platform";
 import { useAuth } from "../../hooks/useAuth";
 
 const loginSchema = z.object({
@@ -24,7 +25,7 @@ const registrationSchema = z
   });
 
 const destinationFor = (user) =>
-  user.is_superuser
+  androidClient ? "/account" : user.is_superuser
     ? "/admin"
     : user.can_manage_venues
       ? "/manager"
@@ -64,7 +65,7 @@ export default function AuthPage({ mode = "login" }) {
         ? await authService.register(validated.data)
         : await authService.login(validated.data);
       setAuthenticatedUser(user);
-      navigate(location.state?.from?.pathname || destinationFor(user), {
+      navigate(location.state?.from || destinationFor(user), {
         replace: true,
       });
     } catch (error) {
@@ -97,8 +98,8 @@ export default function AuthPage({ mode = "login" }) {
     </div>
   );
   return (
-    <div className="auth-page" dir="rtl">
-      <div className="auth-aside">
+    <div className={androidClient ? "auth-page auth-app" : "auth-page"} dir="rtl">
+      {!androidClient && <div className="auth-aside">
         <Link to="/">
           <BrandMark />
         </Link>
@@ -114,8 +115,9 @@ export default function AuthPage({ mode = "login" }) {
           </p>
         </div>
         <span>فوتسال هاب · ورود امن مدیران</span>
-      </div>
+      </div>}
       <main className="auth-panel">
+        {androidClient && <Link className="app-back" to="/">بازگشت به خانه</Link>}
         <div className="auth-card">
           <p className="eyebrow">
             {isRegister ? "ساخت حساب" : "خوش آمدید"}
@@ -127,7 +129,7 @@ export default function AuthPage({ mode = "login" }) {
           </h2>
           <p>
             {isRegister
-              ? "ساخت حساب اختیاری است؛ رزرو عمومی بدون حساب انجام می‌شود."
+              ? "یک بار حساب بسازید تا رزروهایتان را در یک‌جا ببینید."
               : "نام کاربری یا ایمیل و رمز عبور خود را وارد کنید."}
           </p>
           <form onSubmit={handleSubmit(submit)} noValidate>
@@ -221,11 +223,11 @@ export default function AuthPage({ mode = "login" }) {
           </form>
           <p className="auth-switch">
             {isRegister ? "حساب دارید؟" : "می‌خواهید حساب بسازید؟"}{" "}
-            <Link to={isRegister ? "/login" : "/register"}>
+            <Link state={location.state} to={isRegister ? "/login" : "/register"}>
               {isRegister ? "ورود" : "ساخت حساب"}
             </Link>
           </p>
-          {!isRegister && (
+          {!isRegister && !androidClient && (
             <p className="auth-manager-link">
               اگر مدیر سالن هستید، پس از ورود به بخش مدیریت هدایت می‌شوید.
             </p>

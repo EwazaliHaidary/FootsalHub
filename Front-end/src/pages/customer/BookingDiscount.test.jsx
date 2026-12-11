@@ -13,6 +13,7 @@ vi.mock("../../services/bookingService", () => ({
 vi.mock("../../services/venueService", () => ({
   venueService: { getBySlug: vi.fn() },
 }));
+vi.mock("../../hooks/useAuth", () => ({ useAuth: () => ({user: null}) }));
 afterEach(cleanup);
 
 test("booking sends the selected sale price and requires re-selection if it changes", async () => {

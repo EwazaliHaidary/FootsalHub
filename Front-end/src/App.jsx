@@ -1,11 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import DashboardLayout from "./layouts/DashboardLayout";
 import PublicLayout from "./layouts/PublicLayout";
+import { androidClient } from "./mobile/platform";
+import MobileLayout, { MobileHome } from "./mobile/MobileLayout";
+
+const Router = androidClient ? HashRouter : BrowserRouter;
+const CustomerLayout = androidClient ? MobileLayout : PublicLayout;
 
 const lazyNamed = (loader, name) =>
   lazy(async () => {
@@ -86,13 +91,13 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
+        <Router>
           <Suspense
             fallback={<div className="route-loading">در حال بارگذاری فوتسال هاب…</div>}
           >
             <Routes>
-              <Route element={<PublicLayout />}>
-                <Route index element={<HomePage />} />
+              <Route element={<CustomerLayout />}>
+                <Route index element={androidClient ? <MobileHome /> : <HomePage />} />
                 <Route path="venues" element={<ExploreVenuesPage />} />
                 <Route path="venues/:slug" element={<VenueDetailsPage />} />
                 <Route path="book/:slug" element={<BookingPage />} />
@@ -109,7 +114,7 @@ export default function App() {
               <Route path="register" element={<AuthPage mode="register" />} />
 
               <Route element={<ProtectedRoute />}>
-                <Route element={<PublicLayout />}>
+                <Route element={<CustomerLayout />}>
                   <Route path="account" element={<CustomerDashboard />} />
                   <Route path="account/bookings" element={<MyBookingsPage />} />
                   <Route
@@ -120,7 +125,7 @@ export default function App() {
                 </Route>
               </Route>
 
-              <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
+              {!androidClient && <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
                 <Route path="manager" element={<DashboardLayout />}>
                   <Route index element={<ManagerDashboardPage />} />
                   <Route path="venue" element={<VenueManagementPage />} />
@@ -134,18 +139,18 @@ export default function App() {
                   <Route path="staff" element={<StaffPage />} />
                   <Route path="announcements" element={<AnnouncementsPage />} />
                 </Route>
-              </Route>
+              </Route>}
 
-              <Route element={<ProtectedRoute superuserOnly />}>
+              {!androidClient && <Route element={<ProtectedRoute superuserOnly />}>
                 <Route path="admin" element={<DashboardLayout area="admin" />}>
                   <Route index element={<AdminOverview />} />
                 </Route>
-              </Route>
+              </Route>}
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
-        </BrowserRouter>
+        </Router>
       </AuthProvider>
     </QueryClientProvider>
   );

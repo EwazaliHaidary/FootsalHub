@@ -250,9 +250,9 @@ export function BookingDetailsPage() {
 }
 
 export function ProfileSettingsPage() {
-  const { setAuthenticatedUser } = useAuth();
+  const { user, setAuthenticatedUser } = useAuth();
   const navigate = useNavigate();
-  const profile = useQuery({ queryKey: ["profile"], queryFn: authService.profile });
+  const profile = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile });
   const [details, setDetails] = useState(null);
   const [passwords, setPasswords] = useState({
     current_password: "",

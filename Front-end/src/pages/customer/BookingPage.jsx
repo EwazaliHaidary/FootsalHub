@@ -7,7 +7,7 @@ import {
   MapPin,
   Phone,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   Link,
@@ -17,8 +17,12 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { z } from "zod";
+import { androidClient, demoClient } from "../../mobile/platform";
+import { demoGuest } from "../../mobile/demoAdapter";
+import { useAuth } from "../../hooks/useAuth";
 import { SaveReservationImage } from "../../components/ReservationCard";
 import { EmptyState } from "../../components/ui";
+import { authService } from "../../services/authService";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
 import { solarLabel } from "../../utils/solarDate";
@@ -84,6 +88,7 @@ const requestError = (error) => {
 
 export default function BookingPage() {
   const { slug } = useParams();
+  const { user, isLoading: authLoading } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -92,13 +97,19 @@ export default function BookingPage() {
   );
   const [date, setDate] = useState(kabultoday);
   const [slot, setSlot] = useState(null);
+  const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: androidClient && !demoClient && Boolean(user) });
   const {
+    getValues,
     register,
     handleSubmit,
     setError,
     clearErrors,
+    setValue,
     formState: { errors },
-  } = useForm();
+  } = useForm({ defaultValues: demoClient ? demoGuest : {} });
+  useEffect(() => {
+    if (profile?.phone_number && !getValues("customer_phone")) setValue("customer_phone", profile.phone_number);
+  }, [getValues, profile, setValue]);
   const {
     data: venue,
     isLoading,
@@ -327,11 +338,15 @@ export default function BookingPage() {
             </strong>
           </div>
           <hr />
-          <form onSubmit={handleSubmit(submit)} noValidate>
+          {androidClient && (authLoading || !user) ? (
+            <p>{authLoading ? "در حال بازیابی حساب…" : <Link className="button button-primary" to="/login" state={{ from: { pathname: `/book/${slug}`, search: params.size ? `?${params}` : "" } }}>برای ثبت رزرو وارد حساب شوید</Link>}</p>
+          ) : <form onSubmit={handleSubmit(submit)} noValidate>
+            {demoClient && <p>این رزرو فقط برای آزمایش است و با بستن اپ پاک می‌شود.</p>}
             <label htmlFor="customer-name">نام و تخلص</label>
             <input
               id="customer-name"
-              autoComplete="name"
+              autoComplete={demoClient ? "off" : "name"}
+              readOnly={demoClient}
               className="text-black/80"
               placeholder="اسم و تخلص "
               {...register("customer_name", {
@@ -347,7 +362,8 @@ export default function BookingPage() {
               dir="ltr"
               className="text-black/80"
               inputMode="tel"
-              autoComplete="tel"
+              autoComplete={demoClient ? "off" : "tel"}
+              readOnly={demoClient}
               placeholder="۰۷۰۰۰۰۰۰۰۰"
               {...register("customer_phone", {
                 onChange: () => clearErrors("customer_phone"),
@@ -368,7 +384,7 @@ export default function BookingPage() {
               {createBooking.isPending ? "در حال ثبت رزرو…" : "ثبت رزرو"}{" "}
               <ArrowLeft size={17} />
             </button>
-          </form>
+          </form>}
         </aside>
       </div>
     </div>
@@ -398,14 +414,14 @@ export function BookingConfirmationPage() {
         شماره مرجع: <strong dir="ltr">{booking.reference}</strong>
       </p>
       <dl>
-        <div>
+        {!demoClient && <><div>
           <dt>نام و تخلص</dt>
           <dd>{booking.customer_name}</dd>
         </div>
         <div>
           <dt>شماره تماس</dt>
           <dd dir="ltr">{booking.guest_phone}</dd>
-        </div>
+        </div></>}
         <div>
           <dt>سالن</dt>
           <dd>{booking.venue_name}</dd>
@@ -430,14 +446,14 @@ export function BookingConfirmationPage() {
             {Number(booking.agreed_price || 0).toLocaleString("fa-AF")} افغانی
           </dd>
         </div>
-        <div>
+        {booking.venue_phone && <div>
           <dt>شماره سالن</dt>
           <dd>
             <a href={`tel:${booking.venue_phone}`}>
               <Phone size={15} /> {booking.venue_phone}
             </a>
           </dd>
-        </div>
+        </div>}
       </dl>
       <SaveReservationImage booking={booking} />
       <Link className="button button-primary" to="/venues">

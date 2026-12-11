@@ -1,7 +1,10 @@
 import axios from "axios";
+import { androidClient, demoClient } from "../mobile/platform";
+import { demoAdapter } from "../mobile/demoAdapter";
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8001/api",
+  baseURL: androidClient ? "/api" : import.meta.env.VITE_API_BASE_URL || "http://localhost:8001/api",
+  ...(demoClient ? { adapter: demoAdapter } : {}),
   timeout: 10000,
   withCredentials: true,
   headers: { "Content-Type": "application/json" },

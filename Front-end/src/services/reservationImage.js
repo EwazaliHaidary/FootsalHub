@@ -1,3 +1,4 @@
+import { androidClient } from "../mobile/platform";
 import { solarLabel } from "../utils/solarDate";
 
 const kabuliTime = new Intl.DateTimeFormat("fa-AF", {
@@ -99,10 +100,21 @@ export async function createReservationPng(fields) {
 
 export async function downloadReservationPng(fields, reference) {
   const blob = await createReservationPng(fields);
+  const filename = `footsalhub-booking-${String(reference).replace(/[^a-z\d-]/gi, "")}.png`;
+  if (androidClient && window.__footAndroid === true) {
+    const encoded = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    if (window.prompt(`fh-save-png:${filename}`, encoded) !== "ok") throw new Error("PNG unavailable");
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `footsalhub-booking-${String(reference).replace(/[^a-z\d-]/gi, "")}.png`;
+  link.download = filename;
   try {
     document.body.append(link);
     link.click();

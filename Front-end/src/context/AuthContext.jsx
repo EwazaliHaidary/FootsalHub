@@ -1,18 +1,28 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "../services/authService";
+import { androidClient } from "../mobile/platform";
 import { AuthContext } from "./authContext";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const bootRequest = useRef(null);
+
   useEffect(() => {
-    authService
+    let active = true;
+    bootRequest.current ??= authService
       .csrf()
       .then(() => authService.me())
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setIsLoading(false));
+      .catch((error) => {
+        if (androidClient && error.response?.status === 401) return authService.refresh();
+        throw error;
+      });
+    bootRequest.current
+      .then((result) => { if (active) setUser(result); })
+      .catch(() => { if (active) setUser(null); })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const value = useMemo(
@@ -21,6 +31,11 @@ export function AuthProvider({ children }) {
       isLoading,
       setAuthenticatedUser: setUser,
       logout: async () => {
+        if (androidClient) {
+          await authService.logout();
+          setUser(null);
+          return;
+        }
         try {
           await authService.logout();
         } finally {
