@@ -16,20 +16,33 @@ const passwordProof = async (salt, password) => {
   );
   return Array.from(new Uint8Array(proof)).join(",");
 };
+const DURATION_MINUTES = 90;
 const venues = [["kabuli", "سالون نمونهٔ کابل", "کابل", "شهر نو"], ["parwan", "سالون نمونهٔ پروان", "پروان", "چاریکار"], ["herat", "سالون نمونهٔ هرات", "هرات", "مرکز شهر"]]
   .map(([slug, name, province, city], index) => ({ id: index + 1, slug, name, province, city, district: "",
     address: "آدرس نمونه", phone_number: "", description: "نمونهٔ نمایشی زمین سرپوشیده",
     is_active: true, image_url: `${import.meta.env.BASE_URL}futsal-hero.webp`,
-    courts: [{ id: index + 1, name: "زمین شمارهٔ ۱", is_active: true, default_booking_duration: 90, price_90_minutes: "500.00" }] }));
+    courts: [{ id: index + 1, name: "زمین شمارهٔ ۱", is_active: true, default_booking_duration: DURATION_MINUTES, price_90_minutes: "500.00" }] }));
 const records = [];
-const times = ["00:30", "06:00", "07:30", "09:00", "10:30", "12:00",
-  "14:00", "15:30", "17:00", "18:30", "20:00", "21:30", "23:00"];
-const available = (court, date) => times.map((time) => {
+const MINUTES_PER_DAY = 24 * 60;
+const OPEN_MINUTES = 6 * 60;
+const CLOSE_MINUTES = MINUTES_PER_DAY + 2 * 60;
+const ALTERNATE_RATE_START = 14 * 60;
+// Repeat the same opening-anchored example schedule daily. After-midnight slots
+// belong to the requested Kabul calendar date, as they do in the live API.
+const startMinutes = Array.from(
+  { length: Math.floor((CLOSE_MINUTES - OPEN_MINUTES) / DURATION_MINUTES) },
+  (_, index) => (OPEN_MINUTES + index * DURATION_MINUTES) % MINUTES_PER_DAY,
+).sort((a, b) => a - b);
+
+const available = (court, date) => startMinutes.map((minutes) => {
+  const time = [Math.floor(minutes / 60), minutes % 60]
+    .map((part) => String(part).padStart(2, "0")).join(":");
   const start_at = `${date}T${time}:00+04:30`;
-  const end_at = new Date(new Date(start_at).valueOf() + 5_400_000).toISOString();
+  const end_at = new Date(Date.parse(start_at) + DURATION_MINUTES * 60_000).toISOString();
   const status = records.some((booking) => booking.court === court && booking.start_at === start_at && booking.status !== "cancelled")
     ? "reserved" : new Date(start_at) <= new Date() ? "past" : "available";
-  return { start_at, end_at, status, price: time >= "06:00" && time < "14:00" ? "500.00" : "700.00", discount_percent: 0 };
+  const price = minutes >= OPEN_MINUTES && minutes < ALTERNATE_RATE_START ? "500.00" : "700.00";
+  return { start_at, end_at, status, price, discount_percent: 0 };
 });
 
 export async function demoAdapter(config) {
@@ -106,7 +119,7 @@ export async function demoAdapter(config) {
     const id = records.length + 1;
     const booking = { id, reference: `DEMO-${String(id).padStart(4,"0")}`, court: selected.id, venue_name: selected.name,
       court_name: selected.courts[0].name, start_at: slot.start_at, end_at: slot.end_at,
-      duration_minutes: 90, status: "confirmed", agreed_price: slot.price };
+      duration_minutes: DURATION_MINUTES, status: "confirmed", agreed_price: slot.price };
     records.push(booking);
     return ok(booking);
   }

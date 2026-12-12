@@ -21,7 +21,7 @@ test("demo gates private records, validates a test account and confirms the sele
   const { slots } = await query("/bookings/availability/", { params });
   const morning = slots.find((slot) => slot.start_at.includes("T06:00:00"));
   expect(morning.price).toBe("500.00");
-  expect(slots.find((slot) => slot.start_at.includes("T14:00:00")).price).toBe("700.00");
+  expect(slots.find((slot) => slot.start_at.includes("T15:00:00")).price).toBe("700.00");
   const reservation = { court_id: params.court_id, start_at: morning.start_at, customer_name: "do not retain",
     customer_phone: "0791234568" };
   await expect(post("/bookings/", {...reservation, customer_phone: "1234"})).rejects.toMatchObject({response: { status: 400 }});
