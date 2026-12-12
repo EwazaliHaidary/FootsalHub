@@ -96,6 +96,8 @@ npm run dev
 
 ## بررسی و عیب‌یابی
 
+GitHub Actions روی پوش به `dot/android-client` یا `main` و روی Pull Request به `main`، مهاجرت و تست بک‌اند را با PostgreSQL آزمایشی و تست، lint و build رابط مشترک وب و اندروید را اجرا می‌کند. نتیجه در تب **Actions** است. این بررسی نه سایت را منتشر می‌کند و نه جای تست APK روی گوشی واقعی را می‌گیرد.
+
 ```powershell
 cd D:\project\footsal\FootsalHub
 docker compose exec -T web python manage.py check
