@@ -73,3 +73,35 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  android:
+    name: Android / APK builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+        working-directory: Front-end
+      - name: Build and verify Demo and Connect
+        shell: bash
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?JDK 21 is required}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          # The checkout is temporary. Do not use or publish a release keystore.
+          unset FH_TEST_KEYSTORE FH_PREVIOUS_APK
+          bash Android/build.sh --demo
+          bash Android/build.sh --connect
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for variant in demo connect; do
+            apk="Android/build/FootsalHub-$variant.apk"
+            "$tools/apksigner" verify "$apk"
+            badging=$("$tools/aapt2" dump badging "$apk")
+            grep -Fq "package: name='af.footsalhub.$variant' versionCode=" <<< "$badging"
+            grep -Fxq "minSdkVersion:'26'" <<< "$badging"
+          done
