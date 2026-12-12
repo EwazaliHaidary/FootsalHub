@@ -26,7 +26,7 @@ const registrationSchema = z
 const destinationFor = (user) =>
   user.is_superuser
     ? "/admin"
-    : user.can_manage_venues || user.role === "venue_manager"
+    : user.can_manage_venues
       ? "/manager"
       : "/account";
 const requestError = (error) =>

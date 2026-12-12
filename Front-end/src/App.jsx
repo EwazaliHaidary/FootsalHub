@@ -44,10 +44,6 @@ const ManagerBookingsPage = lazyNamed(
   () => import("./pages/manager/ManagerPages"),
   "ManagerBookingsPage",
 );
-const ManagerOverview = lazyNamed(
-  () => import("./pages/manager/ManagerPages"),
-  "ManagerOverview",
-);
 const SchedulesPage = lazyNamed(
   () => import("./pages/manager/ManagerPages"),
   "SchedulesPage",
@@ -56,6 +52,12 @@ const VenueManagementPage = lazyNamed(
   () => import("./pages/manager/ManagerPages"),
   "VenueManagementPage",
 );
+const ManagerDashboardPage = lazyNamed(() => import("./pages/manager/InsightsPages"), "ManagerDashboardPage");
+const ReportsPage = lazyNamed(() => import("./pages/manager/InsightsPages"), "ReportsPage");
+const CustomersPage = lazyNamed(() => import("./pages/manager/RecordsPages"), "CustomersPage");
+const FinancePage = lazyNamed(() => import("./pages/manager/RecordsPages"), "FinancePage");
+const BookingCalendarPage = lazyNamed(() => import("./pages/manager/CalendarPage"), "BookingCalendarPage");
+const StaffPage = lazyNamed(() => import("./pages/manager/StaffPage"), "StaffPage");
 const ExploreVenuesPage = lazyNamed(
   () => import("./pages/public/PublicPages"),
   "ExploreVenuesPage",
@@ -119,11 +121,16 @@ export default function App() {
 
               <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
                 <Route path="manager" element={<DashboardLayout />}>
-                  <Route index element={<ManagerOverview />} />
+                  <Route index element={<ManagerDashboardPage />} />
                   <Route path="venue" element={<VenueManagementPage />} />
                   <Route path="courts" element={<CourtsPage />} />
                   <Route path="schedules" element={<SchedulesPage />} />
                   <Route path="bookings" element={<ManagerBookingsPage />} />
+                  <Route path="calendar" element={<BookingCalendarPage />} />
+                  <Route path="customers" element={<CustomersPage />} />
+                  <Route path="finance" element={<FinancePage />} />
+                  <Route path="reports" element={<ReportsPage />} />
+                  <Route path="staff" element={<StaffPage />} />
                 </Route>
               </Route>
 

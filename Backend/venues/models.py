@@ -34,6 +34,7 @@ class Venue(models.Model):
         blank=True,
         null=True,
     )
+    logo = models.ImageField(upload_to="venues/logos/", blank=True, null=True)
 
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -150,11 +151,11 @@ class CourtSchedule(models.Model):
             return
         if not self.opening_time or not self.closing_time:
             raise ValidationError(
-                "Opening time and closing time are required."
+                "ساعت آغاز و پایان الزامی است."
             )
         if self.closing_time <= self.opening_time and self.closing_time != time(0, 0):
             raise ValidationError(
-                "Closing time must be later than opening time."
+                "ساعت پایان باید پس از ساعت آغاز باشد."
             )
 
     class Meta:
@@ -197,11 +198,11 @@ class CourtScheduleException(models.Model):
             return
         if not self.opening_time or not self.closing_time:
             raise ValidationError(
-                "Opening time and closing time are required."
+                "ساعت آغاز و پایان الزامی است."
             )
         if self.closing_time <= self.opening_time and self.closing_time != time(0, 0):
             raise ValidationError(
-                "Closing time must be later than opening time."
+                "ساعت پایان باید پس از ساعت آغاز باشد."
             )
 
     class Meta:

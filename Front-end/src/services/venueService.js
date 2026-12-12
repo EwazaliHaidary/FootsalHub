@@ -112,4 +112,7 @@ export const venueService = {
     apiClient
       .patch(`/venues/memberships/${id}/`, payload)
       .then((response) => response.data),
+
+  createStaff: (venueId, payload) =>
+    apiClient.post(`/venues/manage/${venueId}/staff/`, payload).then((response) => response.data),
 };

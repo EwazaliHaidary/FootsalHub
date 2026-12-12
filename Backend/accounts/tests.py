@@ -49,7 +49,7 @@ class AuthenticationAPITests(TestCase):
         response = self.register()
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data["error"]["code"], "validation_error")
-        self.assertEqual(response.data["error"]["fields"]["non_field_errors"][0], "We could not create an account with those details.")
+        self.assertEqual(response.data["error"]["fields"]["non_field_errors"][0], "حساب با این مشخصات ساخته نشد.")
 
     def test_registration_rejects_invalid_input(self):
         response = self.register({"username": "", "email": "not-an-email", "password": "short", "password_confirm": "other"})
@@ -68,7 +68,7 @@ class AuthenticationAPITests(TestCase):
     def test_invalid_login_is_generic(self):
         response = self.client.post(self.login_url, {"identifier": "missing@example.com", "password": "wrong-password"}, format="json", **self.csrf_headers())
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(response.data["error"]["message"], "Invalid username/email or password.")
+        self.assertEqual(response.data["error"]["message"], "نام کاربری، ایمیل یا رمز عبور نادرست است.")
 
     def test_protected_endpoint_rejects_anonymous_access(self):
         response = self.client.get(self.me_url)
@@ -102,7 +102,7 @@ class AuthenticationAPITests(TestCase):
             self.client.post(self.login_url, {"identifier": "sahar", "password": "wrong-password"}, format="json", **self.csrf_headers())
         response = self.client.post(self.login_url, {"identifier": "sahar", "password": self.payload["password"]}, format="json", REMOTE_ADDR="192.0.2.45", **self.csrf_headers())
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(response.data["error"]["message"], "Invalid username/email or password.")
+        self.assertEqual(response.data["error"]["message"], "نام کاربری، ایمیل یا رمز عبور نادرست است.")
 
     def test_refresh_rotates_and_blacklists_old_token(self):
         registration = self.register()

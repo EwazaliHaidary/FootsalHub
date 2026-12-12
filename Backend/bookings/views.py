@@ -11,15 +11,17 @@ from rest_framework.views import APIView
 
 from accounts.models import User
 from venues.models import Court
-from venues.views import can_manage_venue, managed_venues
+from venues.views import managed_venues
+from venues.permissions import can
 
 from .exceptions import BookingConflict
-from .models import Booking
+from .models import Booking, ManagementAudit
 from .serializers import (
     AvailabilityQuerySerializer,
     AvailableSlotSerializer,
     BookingCreateSerializer,
     BookingSerializer,
+    ManagerBookingQuerySerializer,
 )
 from .services import get_slot_statuses
 from .throttles import BookingPhoneThrottle, PublicBookingIPThrottle
@@ -107,16 +109,20 @@ class CustomerBookingListCreateAPIView(generics.ListCreateAPIView):
                 duration_minutes=90,
                 status=Booking.Status.CONFIRMED,
                 source=Booking.BookingSource.ONLINE,
+                agreed_price=data["court"].price_90_minutes,
             )
+        booking_data = BookingSerializer(booking, context={"request": request}).data
+        booking_data["agreed_price"] = str(booking.agreed_price)
         return Response(
-            BookingSerializer(booking, context={"request": request}).data,
+            booking_data,
             status=status.HTTP_201_CREATED,
         )
 
 
-class BookingDetailAPIView(generics.RetrieveAPIView):
+class BookingDetailAPIView(generics.RetrieveUpdateAPIView):
     serializer_class = BookingSerializer
     permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ["get", "patch", "head", "options"]
 
     def get_queryset(self):
         user = self.request.user
@@ -125,30 +131,57 @@ class BookingDetailAPIView(generics.RetrieveAPIView):
             Q(customer=user) | Q(court__venue__in=manager_venues)
         ).distinct()
 
+    def patch(self, request, *args, **kwargs):
+        booking = self.get_object()
+        if not can(request.user, booking.court.venue, "booking"):
+            raise PermissionDenied()
+        notes = request.data.get("notes")
+        if not isinstance(notes, str) or len(notes) > 500:
+            raise ValidationError({"notes": "یادداشت باید متن کوتاه‌تر از ۵۰۰ نویسه باشد."})
+        booking.notes = notes
+        booking.save(update_fields=["notes", "updated_at"])
+        ManagementAudit.objects.create(venue=booking.court.venue, actor=request.user, action="booking_note_changed", target_type="booking", target_id=booking.id)
+        return Response(BookingSerializer(booking, context={"request": request}).data)
+
 
 class ManagerBookingListAPIView(generics.ListAPIView):
     serializer_class = BookingSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        query = ManagerBookingQuerySerializer(data=self.request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        venue_id = params.get("venue")
+        venues = managed_venues(self.request.user)
+        if venue_id:
+            venues = venues.filter(pk=venue_id)
         queryset = booking_queryset().filter(
-            court__venue__in=managed_venues(self.request.user)
+            court__venue__in=venues
         )
-        params = self.request.query_params
-
         if params.get("status"):
             queryset = queryset.filter(status=params["status"])
         if params.get("court"):
             queryset = queryset.filter(court_id=params["court"])
+        if params.get("source"):
+            queryset = queryset.filter(source=params["source"])
         if params.get("date"):
             queryset = queryset.filter(start_at__date=params["date"])
+        if params.get("start"):
+            queryset = queryset.filter(start_at__date__gte=params["start"])
+        if params.get("end"):
+            queryset = queryset.filter(start_at__date__lte=params["end"])
         if params.get("search"):
             search = params["search"]
-            queryset = queryset.filter(
+            search_filter = (
                 Q(customer__username__icontains=search)
                 | Q(customer__email__icontains=search)
                 | Q(guest_name__icontains=search)
+                | Q(guest_phone__icontains=search)
             )
+            if search.upper().startswith("FH-") and search[3:].isdigit():
+                search_filter |= Q(pk=int(search[3:]))
+            queryset = queryset.filter(search_filter)
 
         return queryset
 
@@ -169,13 +202,21 @@ class BookingStatusAPIView(APIView):
     }
 
     def post(self, request, pk):
-        booking = get_object_or_404(booking_queryset(), pk=pk)
+        with transaction.atomic():
+            booking = get_object_or_404(booking_queryset().select_for_update(of=("self",)), pk=pk)
+            return self._change_status(request, booking)
+
+    def _change_status(self, request, booking):
         new_status = request.data.get("status")
 
         if new_status not in Booking.Status.values:
-            raise ValidationError({"status": "Invalid booking status."})
+            raise ValidationError({"status": "وضعیت رزرو معتبر نیست."})
 
-        is_manager = can_manage_venue(request.user, booking.court.venue)
+        is_manager = can(request.user, booking.court.venue, "booking")
+        if new_status == Booking.Status.CANCELLED:
+            is_manager = can(request.user, booking.court.venue, "cancel")
+        if new_status in (Booking.Status.CONFIRMED, Booking.Status.REJECTED, Booking.Status.COMPLETED):
+            is_manager = can(request.user, booking.court.venue, "operations")
         is_customer_cancellation = (
             booking.customer_id == request.user.id
             and new_status == Booking.Status.CANCELLED
@@ -184,57 +225,57 @@ class BookingStatusAPIView(APIView):
             raise PermissionDenied()
         if is_customer_cancellation and booking.start_at <= timezone.now():
             raise ValidationError(
-                {"status": "Bookings cannot be cancelled after their start time."}
+                {"status": "پس از آغاز زمان بازی، مشتری نمی‌تواند رزرو را لغو کند."}
             )
         if new_status not in self.allowed_transitions.get(booking.status, set()):
             raise ValidationError(
-                {"status": "This booking cannot transition to that status."}
+                {"status": "تغییر به این وضعیت برای رزرو مجاز نیست."}
             )
+        if new_status == Booking.Status.COMPLETED and booking.end_at > timezone.now():
+            raise ValidationError({"status": "بازی هنوز به پایان نرسیده است."})
 
         booking.status = new_status
         booking.save(update_fields=["status", "updated_at"])
-        return Response(BookingSerializer(booking).data)
+        ManagementAudit.objects.create(venue=booking.court.venue, actor=request.user, action="booking_status", target_type="booking", target_id=booking.id, details={"status": new_status})
+        return Response(BookingSerializer(booking, context={"request": request}).data)
 
 
 class ManualBookingAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
+        court_id = request.data.get("court_id")
+        if not str(court_id).isdecimal():
+            raise ValidationError({"court_id": "شناسهٔ زمین معتبر نیست."})
+        authorized_court = get_object_or_404(Court.objects.select_related("venue").filter(venue__in=managed_venues(request.user)), pk=court_id)
+        if not can(request.user, authorized_court.venue, "booking"):
+            raise PermissionDenied()
         serializer = BookingCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        if not can_manage_venue(request.user, data["court"].venue):
-            raise PermissionDenied()
-
-        customer = None
-        customer_id = data.get("customer_id")
         guest_name = data.get("guest_name", "")
-        if customer_id and guest_name:
-            raise ValidationError(
-                {"guest_name": "Use either a customer account or walk-in guest details."}
-            )
-        if customer_id:
-            customer = get_object_or_404(User, pk=customer_id, is_active=True)
-        elif not guest_name:
-            raise ValidationError(
-                {"guest_name": "Enter a walk-in guest name or customer ID."}
-            )
+        guest_phone = data.get("guest_phone", "")
+        if not guest_name or not guest_phone:
+            raise ValidationError({"guest_name": "نام و شماره تماس مشتری الزامی است."})
 
-        booking = create_booking_or_raise(
-            court=data["court"],
-            customer=customer,
-            guest_name=guest_name,
-            guest_phone=data.get("guest_phone", ""),
-            created_by=request.user,
-            start_at=data["start_at"],
-            end_at=data["end_at"],
-            duration_minutes=90,
-            notes=data.get("notes", ""),
-            status=Booking.Status.CONFIRMED,
-            source=Booking.BookingSource.MANAGER,
-        )
+        with transaction.atomic():
+            court = Court.objects.select_for_update().get(pk=data["court"].pk)
+            booking = create_booking_or_raise(
+                court=court,
+                customer=None,
+                guest_name=guest_name,
+                guest_phone=guest_phone,
+                created_by=request.user,
+                start_at=data["start_at"],
+                end_at=data["end_at"],
+                duration_minutes=90,
+                notes=data.get("notes", ""),
+                status=Booking.Status.CONFIRMED,
+                source=Booking.BookingSource.MANAGER,
+                agreed_price=court.price_90_minutes,
+            )
         return Response(
-            BookingSerializer(booking).data,
+            BookingSerializer(booking, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )

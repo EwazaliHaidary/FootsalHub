@@ -30,6 +30,5 @@ def api_exception_handler(exc, context):
     elif isinstance(exc, exceptions.PermissionDenied):
         response.data = {"error": {"code": "permission_error", "message": "اجازهٔ انجام این کار را ندارید."}}
     else:
-        detail = response.data.get("detail", "Request could not be completed.") if isinstance(response.data, dict) else "Request could not be completed."
-        response.data = {"error": {"code": "request_error", "message": str(detail)}}
+        response.data = {"error": {"code": "request_error", "message": "درخواست انجام نشد. معلومات را بررسی کنید."}}
     return response

@@ -7,15 +7,34 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from bookings.exceptions import BookingConflict
-from bookings.models import Booking
+from bookings.models import Booking, Refund
+from django.db.models import Sum
+from decimal import Decimal
 from bookings.phone import normalize_afghan_phone
 from bookings.services import get_slot_statuses
 from venues.models import Court
+from venues.permissions import can
 
 
 class AvailabilityQuerySerializer(serializers.Serializer):
     court_id = serializers.IntegerField(min_value=1)
     date = serializers.DateField(input_formats=["%Y-%m-%d"])
+
+
+class ManagerBookingQuerySerializer(serializers.Serializer):
+    venue = serializers.IntegerField(min_value=1, required=False)
+    court = serializers.IntegerField(min_value=1, required=False)
+    date = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
+    start = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
+    end = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
+    status = serializers.ChoiceField(choices=Booking.Status.choices, required=False)
+    source = serializers.ChoiceField(choices=Booking.BookingSource.choices, required=False)
+    search = serializers.CharField(max_length=150, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if attrs.get("start") and attrs.get("end") and attrs["end"] < attrs["start"]:
+            raise serializers.ValidationError({"end": "تاریخ پایان باید پس از آغاز باشد."})
+        return attrs
 
 
 class AvailableSlotSerializer(serializers.Serializer):
@@ -33,6 +52,9 @@ class BookingSerializer(serializers.ModelSerializer):
     venue_phone = serializers.CharField(source="court.venue.phone_number", read_only=True)
     customer_name = serializers.SerializerMethodField()
     customer_phone = serializers.SerializerMethodField()
+    agreed_price = serializers.SerializerMethodField()
+    payment_status = serializers.SerializerMethodField()
+    remaining_balance = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -56,6 +78,9 @@ class BookingSerializer(serializers.ModelSerializer):
             "status",
             "source",
             "notes",
+            "agreed_price",
+            "payment_status",
+            "remaining_balance",
             "created_at",
             "updated_at",
         )
@@ -67,6 +92,9 @@ class BookingSerializer(serializers.ModelSerializer):
             "duration_minutes",
             "status",
             "source",
+            "agreed_price",
+            "payment_status",
+            "remaining_balance",
             "created_at",
             "updated_at",
         )
@@ -79,6 +107,32 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_customer_phone(self, booking):
         return booking.guest_phone or (str(booking.customer.phone_number) if booking.customer_id else "")
+
+    def get_agreed_price(self, booking):
+        request = self.context.get("request")
+        if request and (can(request.user, booking.court.venue, "finance_view") or can(request.user, booking.court.venue, "payment")):
+            return str(booking.agreed_price)
+        return None
+
+    def _financial_balance(self, booking):
+        request = self.context.get("request")
+        if not request or not (can(request.user, booking.court.venue, "finance_view") or can(request.user, booking.court.venue, "payment")):
+            return None
+        paid = booking.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        refunded = Refund.objects.filter(payment__booking=booking).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        net = paid - refunded
+        return max(Decimal("0"), booking.agreed_price - net), net
+
+    def get_payment_status(self, booking):
+        balance = self._financial_balance(booking)
+        if balance is None:
+            return None
+        remaining, net = balance
+        return "paid" if remaining == 0 else ("partial" if net > 0 else "unpaid")
+
+    def get_remaining_balance(self, booking):
+        balance = self._financial_balance(booking)
+        return str(balance[0]) if balance is not None else None
 
 
 class BookingCreateSerializer(serializers.Serializer):

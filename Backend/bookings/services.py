@@ -58,3 +58,18 @@ def get_slot_statuses(court: Court, target_date: date) -> list[dict]:
 
 def get_available_slots(court: Court, target_date: date) -> list[dict]:
     return [slot for slot in get_slot_statuses(court, target_date) if slot["status"] == "available"]
+
+
+def scheduled_slot_count(court: Court, target_date: date) -> int:
+    """Count schedule capacity for reports, including historical dates."""
+    exception = court.schedule_exceptions.filter(date=target_date).first()
+    hours = exception or court.schedules.filter(weekday=target_date.weekday()).first()
+    return slot_count_for_hours(hours)
+
+
+def slot_count_for_hours(hours) -> int:
+    if not hours or hours.is_closed or not hours.opening_time or not hours.closing_time:
+        return 0
+    opening = hours.opening_time.hour * 60 + hours.opening_time.minute
+    closing = 1440 if hours.closing_time == time(0, 0) else hours.closing_time.hour * 60 + hours.closing_time.minute
+    return max(0, (closing - opening) // PUBLIC_SLOT_MINUTES)

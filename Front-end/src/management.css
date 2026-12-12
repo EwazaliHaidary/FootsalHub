@@ -1,0 +1,51 @@
+.dashboard-shell { color: #102c28; }
+.dashboard-page > * + * { margin-top: 20px; }
+.dashboard-card { min-width: 0; }
+.records-form { display: grid; gap: 15px; }
+.records-form h3, .dashboard-card h3 { line-height: 1.5; }
+.records-form label, .report-filters label, .calendar-controls label { display: grid; gap: 6px; color: #36564d; font-size: 13px; font-weight: 700; }
+.records-form input, .records-form textarea, .records-form select, .report-filters select, .calendar-controls select { min-width: 0; width: 100%; border: 1px solid #d7e5dc; border-radius: 9px; background: #fff; color: #163b30; padding: 10px 12px; }
+.records-form .button { justify-self: start; }
+.permission-checks { display: flex; flex-wrap: wrap; gap: 15px; }
+.permission-checks label { display: inline-flex; align-items: center; gap: 6px; }
+.permission-checks input { width: auto; }
+.success-copy { color: #08734c; border: 1px solid #a9dec4; background: #e6f8ee; border-radius: 8px; padding: 10px 12px; }
+.solar-date-input { display: grid; gap: 6px; }
+.solar-date-fields { display: flex; gap: 5px; }
+.solar-date-fields select { min-width: 60px; }
+.report-filters, .calendar-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 15px; }
+.report-filters { margin-bottom: 20px; }
+.report-bars { display: grid; gap: 11px; margin-top: 15px; max-height: 330px; overflow-y: auto; }
+.report-bar { display: grid; grid-template-columns: minmax(75px, 125px) 1fr 38px; gap: 10px; align-items: center; font-size: 12px; }
+.report-bar > div { height: 10px; border-radius: 999px; background: #e7f1e9; overflow: hidden; }
+.report-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #169d6b, #49dba0); }
+.report-bar strong { text-align: left; }
+.calendar-navigation { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.slot-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 16px; }
+.calendar-slot { border: 1px solid #c6e3d1; border-radius: 10px; color: #0b5438; background: #eaf9ef; text-align: right; padding: 14px; display: grid; gap: 5px; }
+.calendar-slot.reserved { border-color: #decba9; background: #fff4df; color: #805500; }
+.calendar-slot.past, .calendar-slot.closed { border-color: #e2e5e3; background: #f2f4f2; color: #7a8981; }
+.calendar-slot span { font-size: 11px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.calendar-day { border: 1px solid #dbe9df; border-radius: 9px; padding: 12px; background: #fff; display: grid; gap: 5px; text-align: right; }
+.calendar-day:hover, .calendar-booking:hover { border-color: #26b27a; background: #f0faf3; }
+.calendar-day span { color: #0e704b; font-size: 12px; }
+.calendar-day small { color: #71847a; }
+.calendar-booking { width: 100%; border: 1px solid #e0ebe3; border-radius: 9px; padding: 10px; background: #fff; display: flex; justify-content: space-between; gap: 10px; text-align: right; }
+.calendar-booking span { color: #657c70; }
+.booking-modal-facts { line-height: 1.7; }
+.clickable-row { cursor: pointer; }
+.clickable-row:hover { background: #f1faf4; }
+.mobile-dashboard-nav { overflow-x: auto; justify-content: flex-start; }
+.mobile-dashboard-nav a { flex: 0 0 68px; }
+@media (max-width: 1100px) { .calendar-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-navigation { width: 100%; } .report-filters > label, .calendar-controls > label { width: 100%; } .solar-date-fields select { flex: 1; } }
+@media print {
+  @page { size: A4; margin: 15mm; }
+  html, body, .dashboard-shell, .dashboard-content, .dashboard-page { display: block !important; background: white !important; color: black !important; overflow: visible !important; }
+  .dashboard-sidebar, .dashboard-topbar, .mobile-dashboard-nav, .dashboard-intro, .report-filters, .button { display: none !important; }
+  .report-print { direction: rtl; font-family: "Vazirmatn", Tahoma, sans-serif; }
+  .report-print .dashboard-card, .report-print .metric-card { break-inside: avoid; box-shadow: none !important; border: 1px solid #ddd; }
+  .report-print .dashboard-grid-two { display: block; }
+  .report-print .dashboard-card { margin: 10px 0; }
+}

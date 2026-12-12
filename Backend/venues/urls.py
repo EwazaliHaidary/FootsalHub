@@ -5,6 +5,7 @@ from .views import (CourtDetailAPIView, CourtListCreateAPIView, ManagedVenueDeta
                     ScheduleExceptionDetailAPIView, ScheduleExceptionListCreateAPIView,
                     ScheduleListCreateAPIView, VenueCityListAPIView, VenueLocationListAPIView, VenueDetailAPIView,
                     VenueListAPIView)
+from .views import StaffAccountAPIView
 
 urlpatterns = [
     path("", VenueListAPIView.as_view(), name="venue-list"),
@@ -19,6 +20,7 @@ urlpatterns = [
     path("courts/<int:court_id>/exceptions/", ScheduleExceptionListCreateAPIView.as_view(), name="exception-list"),
     path("exceptions/<int:pk>/", ScheduleExceptionDetailAPIView.as_view(), name="exception-detail"),
     path("manage/<int:venue_id>/memberships/", MembershipListCreateAPIView.as_view(), name="membership-list"),
+    path("manage/<int:venue_id>/staff/", StaffAccountAPIView.as_view(), name="staff-create"),
     path("memberships/<int:pk>/", MembershipDetailAPIView.as_view(), name="membership-detail"),
     path("<slug:slug>/", VenueDetailAPIView.as_view(), name="venue-detail"),
 ]

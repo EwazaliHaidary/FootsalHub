@@ -173,7 +173,7 @@ class VenueAPITests(TestCase):
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(duplicate.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_manager_can_only_grant_staff_roles(self):
+    def test_manager_cannot_grant_staff_roles(self):
         self.authenticate(self.manager)
 
         escalation = self.client.post(
@@ -188,8 +188,7 @@ class VenueAPITests(TestCase):
         )
 
         self.assertEqual(escalation.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(staff_grant.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(staff_grant.data["role"], VenueMembership.Role.RECEPTIONIST)
+        self.assertEqual(staff_grant.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_owner_can_assign_manager_role(self):
         self.authenticate(self.owner)

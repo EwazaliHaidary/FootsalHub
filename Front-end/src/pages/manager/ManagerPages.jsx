@@ -16,6 +16,8 @@ import { EmptyState, MetricCard, Modal, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
+import { SolarDateInput } from "./Scope";
+import { paymentStatusLabel } from "../../utils/managementLabels";
 
 const weekdays = [
   "دوشنبه",
@@ -63,6 +65,7 @@ function useManagedVenues() {
 function selectVenue(venues, selectedVenueId) {
   return (
     venues.find((venue) => String(venue.id) === String(selectedVenueId)) ||
+    venues.find((venue) => String(venue.id) === localStorage.getItem("futsalhub-venue")) ||
     venues[0] ||
     null
   );
@@ -74,7 +77,7 @@ function VenuePicker({ venues, value, onChange }) {
   return (
     <label className="select-control venue-picker">
       <span className="sr-only">انتخاب سالن</span>
-      <select value={value || venues[0].id} onChange={(event) => onChange(event.target.value)}>
+      <select value={value || localStorage.getItem("futsalhub-venue") || venues[0].id} onChange={(event) => { localStorage.setItem("futsalhub-venue", event.target.value); onChange(event.target.value); }}>
         {venues.map((venue) => (
           <option key={venue.id} value={venue.id}>
             {venue.name}
@@ -353,6 +356,7 @@ export function VenueManagementPage() {
   const [selectedVenueId, setSelectedVenueId] = useState("");
   const [draft, setDraft] = useState(null);
   const [imageFile, setImageFile] = useState(null);
+  const [logoFile, setLogoFile] = useState(null);
   const venue = selectVenue(venues, selectedVenueId);
 
   const save = useMutation({
@@ -361,6 +365,7 @@ export function VenueManagementPage() {
       client.invalidateQueries({ queryKey: ["managed-venues"] });
       setDraft(null);
       setImageFile(null);
+      setLogoFile(null);
     },
   });
 
@@ -376,7 +381,8 @@ export function VenueManagementPage() {
     province: venue.province || "",
     city: venue.city,
     district: venue.district || "",
-    is_active: venue.is_active,
+    latitude: venue.latitude || "",
+    longitude: venue.longitude || "",
   };
 
   const updateField = (event) => {
@@ -386,13 +392,14 @@ export function VenueManagementPage() {
 
   const saveVenue = (event) => {
     event.preventDefault();
-    const payload = imageFile ? new FormData() : { ...values };
+    const payload = imageFile || logoFile ? new FormData() : { ...values, latitude: values.latitude || null, longitude: values.longitude || null };
 
-    if (imageFile) {
+    if (imageFile || logoFile) {
       Object.entries(values).forEach(([key, value]) => {
-        payload.append(key, value);
+        if (value !== "" || !["latitude", "longitude"].includes(key)) payload.append(key, value);
       });
-      payload.append("image", imageFile);
+      if (imageFile) payload.append("image", imageFile);
+      if (logoFile) payload.append("logo", logoFile);
     }
 
     save.mutate({ id: venue.id, payload });
@@ -413,6 +420,7 @@ export function VenueManagementPage() {
             setSelectedVenueId(id);
             setDraft(null);
             setImageFile(null);
+            setLogoFile(null);
           }}
         />
       </div>
@@ -425,8 +433,8 @@ export function VenueManagementPage() {
             <div className="venue-image-placeholder">FutsalHub</div>
           )}
           <div>
-            <StatusPill status={values.is_active ? "active" : "inactive"}>
-              {values.is_active ? "فعال برای مشتریان" : "پنهان از مشتریان"}
+            <StatusPill status={venue.is_active ? "active" : "inactive"}>
+              {venue.is_active ? "فعال برای مشتریان" : "پنهان از مشتریان"}
             </StatusPill>
             <h3>{values.name}</h3>
             <p>{values.address}</p>
@@ -474,6 +482,8 @@ export function VenueManagementPage() {
               آدرس
               <input name="address" value={values.address} onChange={updateField} required />
             </label>
+            <label>عرض جغرافیایی<input name="latitude" type="number" step="0.000001" value={values.latitude} onChange={updateField} /></label>
+            <label>طول جغرافیایی<input name="longitude" type="number" step="0.000001" value={values.longitude} onChange={updateField} /></label>
             <label className="full-width">
               توضیحات
               <textarea
@@ -484,22 +494,14 @@ export function VenueManagementPage() {
               />
             </label>
             <label>
-              تصویر سالن
+              تصویر پوششی سالن
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(event) => setImageFile(event.target.files?.[0] || null)}
               />
             </label>
-            <label className="check-label">
-              <input
-                name="is_active"
-                type="checkbox"
-                checked={values.is_active}
-                onChange={updateField}
-              />
-              نمایش برای مشتریان
-            </label>
+            <label>نشان سالن<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setLogoFile(event.target.files?.[0] || null)} /></label>
           </div>
           {save.isError && <p className="form-error">{errorMessage(save.error)}</p>}
           <button className="button button-primary" disabled={save.isPending}>
@@ -508,7 +510,7 @@ export function VenueManagementPage() {
         </form>
       </div>
 
-      <StaffMemberships venue={venue} />
+      {venue.access?.staff && <StaffMemberships venue={venue} />}
     </>
   );
 }
@@ -520,8 +522,9 @@ function CourtForm({ court, onSubmit, isSaving }) {
           name: court.name,
           description: court.description || "",
           default_booking_duration: court.default_booking_duration,
+          price_90_minutes: court.price_90_minutes,
         }
-      : { name: "", description: "", default_booking_duration: 90 },
+      : { name: "", description: "", default_booking_duration: 90, price_90_minutes: "0.00" },
   );
 
   const title = court ? "ویرایش زمین" : "افزودن زمین";
@@ -543,22 +546,7 @@ function CourtForm({ court, onSubmit, isSaving }) {
           required
         />
       </label>
-      <label>
-        مدت پیش‌فرض رزرو
-        <select
-          value={draft.default_booking_duration}
-          onChange={(event) =>
-            setDraft({
-              ...draft,
-              default_booking_duration: Number(event.target.value),
-            })
-          }
-        >
-          <option value="60">۶۰ دقیقه</option>
-          <option value="90">۹۰ دقیقه</option>
-          <option value="120">۱۲۰ دقیقه</option>
-        </select>
-      </label>
+      <label>قیمت هر ۹۰ دقیقه (افغانی)<input type="number" min="0" step="0.01" value={draft.price_90_minutes} onChange={(event) => setDraft({ ...draft, price_90_minutes: event.target.value })} required /></label>
       <label>
         توضیحات
         <textarea
@@ -650,7 +638,7 @@ export function CourtsPage() {
                 </button>
               </div>
               <div className="court-meta">
-                <span>مدت پیش‌فرض: {court.duration} دقیقه</span>
+                 <span>مدت رزرو: ۹۰ دقیقه · قیمت: {Number(court.price_90_minutes || 0).toLocaleString("fa-AF")} افغانی</span>
               </div>
               <button
                 className={court.isActive ? "manager-toggle on" : "manager-toggle"}
@@ -912,7 +900,7 @@ export function SchedulesPage() {
                 onClick={() => setSelectedCourtId(item.id)}
               >
                 {item.name}
-                <small>{item.duration} دقیقه</small>
+                <small>۹۰ دقیقه</small>
               </button>
             ))}
           </div>
@@ -1037,7 +1025,6 @@ function ManualBookingForm({ venues, onClose }) {
   const [date, setDate] = useState(today());
   const [startAt, setStartAt] = useState("");
   const [guest, setGuest] = useState({
-    customer_id: "",
     guest_name: "",
     guest_phone: "",
     notes: "",
@@ -1066,17 +1053,12 @@ function ManualBookingForm({ venues, onClose }) {
 
   const submit = (event) => {
     event.preventDefault();
-    const customerId = guest.customer_id.trim();
     const payload = {
       court_id: court.id,
       start_at: startAt,
       notes: guest.notes,
-      ...(customerId
-        ? { customer_id: Number(customerId) }
-        : {
-            guest_name: guest.guest_name,
-            guest_phone: guest.guest_phone,
-          }),
+      guest_name: guest.guest_name,
+      guest_phone: guest.guest_phone,
     };
     create.mutate(payload);
   };
@@ -1140,19 +1122,7 @@ function ManualBookingForm({ venues, onClose }) {
           ))}
         </select>
       </label>
-      <label>
-        شناسهٔ مشتری ثبت‌شده (اختیاری)
-        <input
-          inputMode="numeric"
-          value={guest.customer_id}
-          onChange={(event) =>
-            setGuest({ ...guest, customer_id: event.target.value })
-          }
-          placeholder="برای مشتری حضوری خالی بگذارید"
-        />
-      </label>
-      {!guest.customer_id && (
-        <>
+      <>
           <label>
             نام مشتری حضوری
             <input
@@ -1170,10 +1140,10 @@ function ManualBookingForm({ venues, onClose }) {
               onChange={(event) =>
                 setGuest({ ...guest, guest_phone: event.target.value })
               }
+              required
             />
           </label>
-        </>
-      )}
+      </>
       <label>
         یادداشت
         <textarea
@@ -1202,13 +1172,23 @@ export function ManagerBookingsPage() {
   const client = useQueryClient();
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [selectedVenueId, setSelectedVenueId] = useState("");
+  const [courtId, setCourtId] = useState("");
+  const [source, setSource] = useState("");
+  const [date, setDate] = useState("");
+  const venue = selectVenue(venues, selectedVenueId);
+  const courts = useQuery({ queryKey: ["courts", venue?.id], queryFn: () => venueService.courts(venue.id), enabled: Boolean(venue) });
   const [manualOpen, setManualOpen] = useState(false);
   const bookings = useQuery({
-    queryKey: ["managed-bookings", filter, search],
+    queryKey: ["managed-bookings", venue?.id, filter, search, courtId, source, date],
     queryFn: () =>
       bookingService.managed({
         ...(filter !== "all" ? { status: filter } : {}),
         ...(search ? { search } : {}),
+        ...(venue ? { venue: venue.id } : {}),
+        ...(courtId ? { court: courtId } : {}),
+        ...(source ? { source } : {}),
+        ...(date ? { date } : {}),
       }),
   });
   const updateStatus = useMutation({
@@ -1231,6 +1211,7 @@ export function ManagerBookingsPage() {
         >
           <Plus size={17} /> رزرو حضوری
         </button>
+        <VenuePicker venues={venues} value={selectedVenueId} onChange={(id) => { setSelectedVenueId(id); setCourtId(""); }} />
       </div>
 
       <section className="dashboard-card">
@@ -1244,7 +1225,7 @@ export function ManagerBookingsPage() {
             />
           </label>
           <div className="filter-tabs">
-            {["all", "pending", "confirmed", "rejected", "cancelled"].map((status) => (
+            {["all", "pending", "confirmed", "completed", "rejected", "cancelled"].map((status) => (
               <button
                 key={status}
                 className={filter === status ? "active" : ""}
@@ -1254,6 +1235,9 @@ export function ManagerBookingsPage() {
               </button>
             ))}
           </div>
+          <label>زمین<select value={courtId} onChange={(event) => setCourtId(event.target.value)}><option value="">همهٔ زمین‌ها</option>{courts.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label>منبع<select value={source} onChange={(event) => setSource(event.target.value)}><option value="">همه</option><option value="online">آنلاین</option><option value="manager">حضوری</option></select></label>
+          {date ? <><SolarDateInput label="تاریخ" value={date} onChange={setDate} /><button className="button button-light" onClick={() => setDate("")}>پاک‌کردن تاریخ</button></> : <button className="button button-light" onClick={() => setDate(today())}>فیلتر تاریخ</button>}
         </div>
 
         {bookings.isLoading ? (
@@ -1268,6 +1252,7 @@ export function ManagerBookingsPage() {
                   <th>شماره تماس</th>
                   <th>زمین و زمان</th>
                   <th>وضعیت</th>
+                  <th>پرداخت</th>
                   <th>عملیات</th>
                 </tr>
               </thead>
@@ -1287,6 +1272,7 @@ export function ManagerBookingsPage() {
                         {statusLabel(booking.status)}
                       </StatusPill>
                     </td>
+                    <td>{booking.payment_status ? `${paymentStatusLabel(booking.payment_status)} · ${Number(booking.remaining_balance).toLocaleString("fa-AF")} افغانی` : "—"}</td>
                     <td>
                       <div className="row-actions">
                         {booking.status === "pending" && (
@@ -1317,7 +1303,7 @@ export function ManagerBookingsPage() {
                           </>
                         )}
                         {booking.status === "confirmed" && (
-                          <button
+                          <>{venue?.access.cancel && <button
                             className="danger"
                             disabled={updateStatus.isPending}
                             onClick={() => {
@@ -1330,7 +1316,7 @@ export function ManagerBookingsPage() {
                             }}
                           >
                             لغو
-                          </button>
+                          </button>}{venue?.access.court && <button disabled={updateStatus.isPending || new Date(booking.end_at) > new Date()} onClick={() => updateStatus.mutate({ id: booking.id, status: "completed" })}>تکمیل</button>}</>
                         )}
                       </div>
                     </td>

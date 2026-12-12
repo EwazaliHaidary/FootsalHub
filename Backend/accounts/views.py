@@ -111,7 +111,7 @@ class LoginView(APIView):
             if not locked:
                 _record_failed_attempt(identifier)
             return Response(
-                {"error": {"code": "authentication_error", "message": "Invalid username/email or password."}},
+                {"error": {"code": "authentication_error", "message": "نام کاربری، ایمیل یا رمز عبور نادرست است."}},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 

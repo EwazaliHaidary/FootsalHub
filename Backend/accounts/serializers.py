@@ -25,18 +25,12 @@ class AuthenticatedUserSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_can_manage_venues(self, user):
-        if user.is_staff or user.is_superuser:
+        if user.is_superuser:
             return True
 
         from venues.models import VenueMembership
 
-        return user.venue_memberships.filter(
-            is_active=True,
-            role__in=(
-                VenueMembership.Role.OWNER,
-                VenueMembership.Role.MANAGER,
-            ),
-        ).exists()
+        return user.venue_memberships.filter(is_active=True).exists()
 
 
 class RegistrationSerializer(serializers.Serializer):
@@ -50,11 +44,11 @@ class RegistrationSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         if attrs["password"] != attrs["password_confirm"]:
-            raise serializers.ValidationError({"password_confirm": ["Passwords do not match."]})
+            raise serializers.ValidationError({"password_confirm": ["رمزهای عبور یکسان نیستند."]})
         candidate = User(username=attrs["username"], email=attrs["email"])
         password_validation.validate_password(attrs["password"], candidate)
         if User.objects.filter(username__iexact=attrs["username"]).exists() or User.objects.filter(email__iexact=attrs["email"]).exists():
-            raise serializers.ValidationError({"non_field_errors": ["We could not create an account with those details."]})
+            raise serializers.ValidationError({"non_field_errors": ["حساب با این مشخصات ساخته نشد."]})
         return attrs
 
     def create(self, validated_data):
@@ -62,7 +56,7 @@ class RegistrationSerializer(serializers.Serializer):
             with transaction.atomic():
                 return User.objects.create_user(username=validated_data["username"], email=validated_data["email"], password=validated_data["password"], role=User.Role.CUSTOMER)
         except IntegrityError as exc:
-            raise serializers.ValidationError({"non_field_errors": ["We could not create an account with those details."]}) from exc
+            raise serializers.ValidationError({"non_field_errors": ["حساب با این مشخصات ساخته نشد."]}) from exc
 
 
 class LoginSerializer(serializers.Serializer):
@@ -79,7 +73,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     def validate_email(self, value):
         value = value.lower()
         if User.objects.exclude(pk=self.instance.pk).filter(email__iexact=value).exists():
-            raise serializers.ValidationError("This email address is already in use.")
+            raise serializers.ValidationError("این ایمیل قبلاً استفاده شده است.")
         return value
 
 
@@ -89,7 +83,7 @@ class PasswordChangeSerializer(serializers.Serializer):
 
     def validate_current_password(self, value):
         if not self.context["request"].user.check_password(value):
-            raise serializers.ValidationError("Current password is incorrect.")
+            raise serializers.ValidationError("رمز عبور فعلی نادرست است.")
         return value
 
     def validate_new_password(self, value):

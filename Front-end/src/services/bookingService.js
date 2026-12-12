@@ -19,8 +19,18 @@ export const bookingService = {
   detail: (id) =>
     apiClient.get(`/bookings/${id}/`).then((response) => response.data),
 
-  managed: (params = {}) =>
-    apiClient.get("/bookings/manage/", { params }).then(asList),
+  managed: async (params = {}) => {
+    const bookings = [];
+    let next = "/bookings/manage/";
+    while (next) {
+      const response = await apiClient.get(next, { params: next === "/bookings/manage/" ? params : undefined });
+      bookings.push(...asList(response));
+      next = response.data.next;
+    }
+    return bookings;
+  },
+
+  updateNotes: (id, notes) => apiClient.patch(`/bookings/${id}/`, { notes }).then((response) => response.data),
 
   setStatus: (id, status) =>
     apiClient

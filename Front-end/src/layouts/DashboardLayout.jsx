@@ -7,18 +7,26 @@ import {
   LayoutDashboard,
   ShieldCheck,
   UsersRound,
+  Wallet,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
 import { BrandMark } from "../components/ui";
+import { venueService } from "../services/venueService";
 
 const managerLinks = [
-  ["نمای کلی", "/manager", LayoutDashboard],
-  ["سالن من", "/manager/venue", Building2],
-  ["زمین‌ها", "/manager/courts", UsersRound],
-  ["زمان‌بندی", "/manager/schedules", CalendarDays],
-  ["رزروها", "/manager/bookings", ClipboardList],
+  ["نمای کلی", "/manager", LayoutDashboard, "view"],
+  ["سالن من", "/manager/venue", Building2, "settings"],
+  ["زمین‌ها", "/manager/courts", UsersRound, "court"],
+  ["زمان‌بندی", "/manager/schedules", CalendarDays, "schedule"],
+  ["رزروها", "/manager/bookings", ClipboardList, "booking"],
+  ["تقویم", "/manager/calendar", CalendarDays, "booking"],
+  ["مشتریان", "/manager/customers", UsersRound, "view"],
+  ["مالی", "/manager/finance", Wallet, "payment"],
+  ["گزارش‌ها", "/manager/reports", BarChart3, "report"],
+  ["کارکنان", "/manager/staff", ShieldCheck, "staff"],
 ];
 
 const adminLinks = [
@@ -37,8 +45,9 @@ function navigationTitle(area, pathname) {
 
 export default function DashboardLayout({ area = "manager" }) {
   const { user } = useAuth();
+  const venuesQuery = useQuery({ queryKey: ["managed-venues"], queryFn: venueService.managed, enabled: area === "manager" });
   const location = useLocation();
-  const links = area === "admin" ? adminLinks : managerLinks;
+  const links = area === "admin" ? adminLinks : managerLinks.filter(([, , , capability]) => capability === "view" || venuesQuery.data?.some((venue) => capability === "payment" ? (venue.access?.payment || venue.access?.finance_view) : venue.access?.[capability]));
   const title = navigationTitle(area, location.pathname);
   const initials = user?.username?.slice(0, 2).toUpperCase() || "FH";
 

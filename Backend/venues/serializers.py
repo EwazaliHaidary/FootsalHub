@@ -3,6 +3,7 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from rest_framework import serializers
+from PIL import Image, UnidentifiedImageError
 
 from .models import (
     Court,
@@ -11,6 +12,7 @@ from .models import (
     Venue,
     VenueMembership,
 )
+from .permissions import can, membership_for
 
 
 class CourtScheduleSerializer(serializers.ModelSerializer):
@@ -20,6 +22,8 @@ class CourtScheduleSerializer(serializers.ModelSerializer):
         read_only_fields = ("id",)
 
     def validate(self, attrs):
+        if self.instance and "weekday" in attrs and attrs["weekday"] != self.instance.weekday:
+            raise serializers.ValidationError({"weekday": "برای تغییر روز، برنامهٔ تازه بسازید."})
         values = {
             "opening_time": getattr(self.instance, "opening_time", None),
             "closing_time": getattr(self.instance, "closing_time", None),
@@ -44,6 +48,8 @@ class CourtScheduleExceptionSerializer(serializers.ModelSerializer):
         read_only_fields = ("id",)
 
     def validate(self, attrs):
+        if self.instance and "date" in attrs and attrs["date"] != self.instance.date:
+            raise serializers.ValidationError({"date": "برای تغییر تاریخ، استثنای تازه بسازید."})
         values = {
             "opening_time": getattr(self.instance, "opening_time", None),
             "closing_time": getattr(self.instance, "closing_time", None),
@@ -66,6 +72,7 @@ class CourtSerializer(serializers.ModelSerializer):
             "description",
             "is_active",
             "default_booking_duration",
+            "price_90_minutes",
             "schedules",
             "created_at",
             "updated_at",
@@ -78,10 +85,21 @@ class CourtSerializer(serializers.ModelSerializer):
             "updated_at",
         )
 
+    def validate_price_90_minutes(self, value):
+        if value < 0:
+            raise serializers.ValidationError("قیمت نمی‌تواند منفی باشد.")
+        return value
+
+    def validate_default_booking_duration(self, value):
+        if value != 90:
+            raise serializers.ValidationError("مدت رزروهای جدید باید ۹۰ دقیقه باشد.")
+        return value
+
 
 class PublicVenueSerializer(serializers.ModelSerializer):
     courts = CourtSerializer(many=True, read_only=True)
     image_url = serializers.SerializerMethodField()
+    logo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Venue
@@ -99,6 +117,7 @@ class PublicVenueSerializer(serializers.ModelSerializer):
             "latitude",
             "longitude",
             "image_url",
+            "logo_url",
             "is_active",
             "courts",
         )
@@ -109,9 +128,17 @@ class PublicVenueSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         return request.build_absolute_uri(obj.image.url) if request else obj.image.url
 
+    def get_logo_url(self, obj):
+        if not obj.logo:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.logo.url) if request else obj.logo.url
+
 
 class VenueSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
+    logo_url = serializers.SerializerMethodField()
+    access = serializers.SerializerMethodField()
 
     class Meta:
         model = Venue
@@ -129,26 +156,52 @@ class VenueSerializer(serializers.ModelSerializer):
             "latitude",
             "longitude",
             "image",
+            "logo",
             "image_url",
+            "logo_url",
+            "access",
             "is_active",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "created_at", "updated_at", "image_url")
+        read_only_fields = ("id", "created_at", "updated_at", "image_url", "logo_url", "access")
+
+    def get_access(self, obj):
+        request = self.context.get("request")
+        user = request.user if request else None
+        member = membership_for(user, obj)
+        return {"role": member.role if member else ("superuser" if user and user.is_superuser else None), **{capability: can(user, obj, capability) for capability in ("settings", "court", "schedule", "booking", "cancel", "finance_view", "payment", "expense", "report", "staff")}}
 
     def validate_image(self, value):
         if value.size > 2 * 1024 * 1024:
-            raise serializers.ValidationError("Image must be 2 MB or smaller.")
+            raise serializers.ValidationError("حجم تصویر باید حداکثر ۲ مگابایت باشد.")
         content_type = getattr(value, "content_type", "")
         if content_type not in {"image/jpeg", "image/png", "image/webp"}:
-            raise serializers.ValidationError("Upload a JPEG, PNG, or WebP image.")
+            raise serializers.ValidationError("فقط تصویر JPEG، PNG یا WebP پذیرفته می‌شود.")
+        try:
+            image = Image.open(value)
+            if image.format not in {"JPEG", "PNG", "WEBP"}:
+                raise serializers.ValidationError("قالب تصویر معتبر نیست.")
+            image.verify()
+            value.seek(0)
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
+            raise serializers.ValidationError("فایل تصویر معتبر نیست.") from exc
         return value
+
+    def validate_logo(self, value):
+        return self.validate_image(value)
 
     def get_image_url(self, obj):
         if not obj.image:
             return None
         request = self.context.get("request")
         return request.build_absolute_uri(obj.image.url) if request else obj.image.url
+
+    def get_logo_url(self, obj):
+        if not obj.logo:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.logo.url) if request else obj.logo.url
 
 
 class VenueMembershipSerializer(serializers.ModelSerializer):
@@ -166,6 +219,9 @@ class VenueMembershipSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "is_active",
+            "can_view_finances",
+            "can_record_payments",
+            "can_cancel_bookings",
             "created_at",
         )
         read_only_fields = (
@@ -183,6 +239,9 @@ class VenueMembershipCreateSerializer(serializers.Serializer):
 
     user_identifier = serializers.CharField(max_length=254, trim_whitespace=True)
     role = serializers.ChoiceField(choices=VenueMembership.Role.choices)
+    can_view_finances = serializers.BooleanField(default=False)
+    can_record_payments = serializers.BooleanField(default=False)
+    can_cancel_bookings = serializers.BooleanField(default=False)
 
     def validate_user_identifier(self, value):
         user_model = get_user_model()
@@ -192,7 +251,7 @@ class VenueMembershipCreateSerializer(serializers.Serializer):
         ).first()
         if not user:
             raise serializers.ValidationError(
-                "No active account matches this username or email."
+                "حساب فعال با این نام کاربری یا ایمیل پیدا نشد."
             )
         return user
 
@@ -200,4 +259,4 @@ class VenueMembershipCreateSerializer(serializers.Serializer):
 class VenueMembershipUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = VenueMembership
-        fields = ("role", "is_active")
+        fields = ("role", "is_active", "can_view_finances", "can_record_payments", "can_cancel_bookings")
