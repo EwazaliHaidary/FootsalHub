@@ -11,6 +11,8 @@
 ```powershell
 cd D:\project\footsal\FootsalHub
 docker compose up -d --build
+docker compose ps -a
+# ادامه بدهید اگر web در حال اجرا و db سالم است.
 docker compose exec web python manage.py migrate
 docker compose exec web python manage.py createsuperuser
 cd Front-end
@@ -21,6 +23,22 @@ npm run dev
 وب‌سایت در `http://localhost:5173`، API در `http://localhost:8001/api/` و Django Admin در `http://localhost:8001/admin/` است. برای ورود محلی، وب و API را هر دو با `localhost` باز کنید؛ `localhost` را با `127.0.0.1` مخلوط نکنید. اگر پورت یا میزبان را تغییر می‌دهید، در `Front-end/.env` مقصد `VITE_API_BASE_URL` را تنظیم و Vite را دوباره اجرا کنید. متغیرهای Vite از فایل `.env` ریشهٔ پروژه بار نمی‌شوند. PostgreSQL و Django در Compose آزمایشی به‌صورت پیش‌فرض فقط از خود کمپیوتر میزبان در دسترس‌اند.
 
 برای سرور، `config.settings.production`، HTTPS، مبدأهای دقیق CORS/CSRF و cache مشترک برای کنترل تلاش ورود لازم‌اند. Compose بالا تنظیم انتشار عمومی نیست. اگر وب و API زیر یک دامنه‌اند، وب را با `VITE_API_BASE_URL=/api` بسازید و مسیرهای `/api/` و `/admin/` را از مسیرهای React جدا کنید. برای Android، [راهنمای ساخت و آزمایش Connect](Android/README.md) را ببینید.
+
+### اگر در ویندوز «service "web" is not running» دیدید
+
+از فولدر اصلی پروژه که `docker-compose.yml` در آن است، با Docker Desktop باز این دستورها را اجرا کنید:
+
+```powershell
+docker compose up -d --build
+docker compose ps -a
+docker compose logs --tail=80 web db
+```
+
+- اگر `up` خطا داد، ابتدا همان خطا را بررسی کنید. اگر `web` در جدول نبود یا `Exited` بود، `exec` را تکرار نکنید تا سرویس اجرا شود.
+- اگر Docker گزارش داد که پورت `5432` اشغال است، در `.env` فقط `POSTGRES_HOST_PORT` را مثلاً به `5433` تغییر بدهید. پورت داخلی Django به PostgreSQL همان `5432` می‌ماند. سپس دوباره `up` را اجرا کنید.
+- وقتی `web` در حال اجرا و `db` سالم شد، `docker compose exec web python manage.py migrate` را اجرا کنید. برای رفع این خطا `docker compose down -v` نزنید؛ حجم دیتابیس را پاک می‌کند. اگر کمک خواستید، خطای `up` و لاگ مربوط را بدون رمز یا کلید بفرستید؛ خود فایل `.env` را نفرستید.
+
+راهنمای رسمی: [وضعیت کانتینرها](https://docs.docker.com/reference/cli/docker/compose/ps/) و [خواندن لاگ‌ها](https://docs.docker.com/reference/cli/docker/compose/logs/).
 
 ## راهنمای مدیر کل
 
