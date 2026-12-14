@@ -28,6 +28,7 @@ export default function FootballTabs({ pathname, user }) {
       const old = prior.current;
       const from = old == null ? left : dot.getBoundingClientRect().left - dockRect.left;
       animation.current?.cancel();
+      animation.current = null;
       dot.style.left = `${left}px`;
       dot.style.visibility = "visible";
       prior.current = left;
@@ -46,11 +47,14 @@ export default function FootballTabs({ pathname, user }) {
       ], { duration: 770 });
     };
     place(true);
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver((entries) => {
-      if (entries.some((entry) => entry.contentRect.width !== dock.dataset.measuredWidth * 1)) {
-        dock.dataset.measuredWidth = entries[0].contentRect.width;
-        if (!animation.current || animation.current.playState !== "running") place(false);
-      }
+    let measuredWidth = dock.getBoundingClientRect().width;
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      const width = dock.getBoundingClientRect().width;
+      if (width === measuredWidth) return;
+      measuredWidth = width;
+      // A rotation invalidates the in-flight coordinates. Re-center now;
+      // the next navigation still gets its normal bounce.
+      place(false);
     }) : null;
     observer?.observe(dock);
     return () => observer?.disconnect();

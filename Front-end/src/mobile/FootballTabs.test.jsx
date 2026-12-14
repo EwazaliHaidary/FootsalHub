@@ -38,3 +38,37 @@ for (const reduced of [false, true]) {
     }
   });
 }
+
+test("re-centers the ball if the phone rotates during a bounce, then animates the next tap", () => {
+  let width = 400;
+  let notify;
+  vi.stubGlobal("matchMedia", () => ({matches: false}));
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback) { notify = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  const labels = ["خانه", "سالون‌ها", "رزروهای من", "حساب من"];
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    if (this.classList.contains("app-tab-ball")) return { left: Number.parseFloat(this.style.left) || 0 };
+    if (this.tagName === "NAV") return { left: 0, width };
+    return { left: (3 - labels.indexOf(this.textContent)) * width/4, width: width/4 };
+  });
+  const { container } = render(<MemoryRouter><Shell /></MemoryRouter>);
+  const ball = container.querySelector(".app-tab-ball");
+  const cancel = vi.fn();
+  ball.animate = vi.fn(() => ({ cancel, playState: "running" }));
+  fireEvent.click(screen.getByRole("link", { name: labels[1] }));
+  expect(ball.style.left).toBe("250px");
+  notify([{ contentRect: { width } }]); // Initial observation is not a resize.
+  expect(cancel).not.toHaveBeenCalled();
+
+  width = 720;
+  notify([{ contentRect: { width } }]);
+  expect(ball.style.left).toBe("450px");
+  expect(cancel).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("link", { name: labels[0] }));
+  expect(ball.style.left).toBe("630px");
+  expect(ball.animate).toHaveBeenCalledTimes(2);
+});
