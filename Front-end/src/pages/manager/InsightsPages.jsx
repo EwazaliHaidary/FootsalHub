@@ -150,7 +150,9 @@ export function ReportsPage() {
   const scope = useVenueScope();
   const [start, setStart] = useState(addGregorianDays(kabulToday(), -29));
   const [end, setEnd] = useState(kabulToday());
-  const [court, setCourt] = useState("");
+  const [selection, setSelection] = useState(null);
+  const venueId = scope.venue?.id;
+  const court = selection && selection.venueId === venueId ? selection.court : "";
   const [downloadError, setDownloadError] = useState(null);
   const params = { start, end, ...(court ? { court } : {}) };
   const report = useQuery({
@@ -214,7 +216,7 @@ export function ReportsPage() {
           زمین
           <select
             value={court}
-            onChange={(event) => setCourt(event.target.value)}
+            onChange={(event) => setSelection({ venueId, court: event.target.value })}
           >
             <option value="">همهٔ زمین‌ها</option>
             {courts.data?.map((item) => (
@@ -264,19 +266,16 @@ export function ReportsPage() {
                     value={afn(data.finance.refunds)}
                     tone="amber"
                   />
-                  <MetricCard
-                    label="هزینه‌ها"
-                    value={afn(data.finance.expenses)}
-                    tone="violet"
-                  />
-                  <MetricCard
-                    label="نتیجهٔ نقدی خالص"
-                    value={afn(data.finance.net_cash_result)}
-                    tone="blue"
-                  />
+                  {data.finance.expenses != null && (
+                    <MetricCard label="هزینه‌ها" value={afn(data.finance.expenses)} tone="violet" />
+                  )}
+                  {data.finance.net_cash_result != null && (
+                    <MetricCard label="نتیجهٔ نقدی خالص" value={afn(data.finance.net_cash_result)} tone="blue" />
+                  )}
                 </>
               )}
             </div>
+            {court && data.finance && <p className="muted">هزینه‌های مشترک سالن و نتیجهٔ نقدی خالص فقط در نمای همهٔ زمین‌ها نمایش داده می‌شوند.</p>}
             <div className="dashboard-grid-two">
               <section className="dashboard-card">
                 <h3>رزرو به تفکیک روز</h3>

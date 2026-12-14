@@ -236,11 +236,23 @@ class ReportAPIView(APIView):
             result["summary"]["booking_value"] = amount(booking_value)
             received = Payment.objects.filter(booking__court__venue=venue, paid_at__gte=start, paid_at__lt=end)
             refunds = Refund.objects.filter(payment__booking__court__venue=venue, refunded_at__gte=start, refunded_at__lt=end)
-            expenses = Expense.objects.filter(venue=venue, expense_date__range=(start_date, end_date))
+            if court_id:
+                received = received.filter(booking__court_id=court_id)
+                refunds = refunds.filter(payment__booking__court_id=court_id)
             received_total = received.aggregate(total=Sum("amount"))["total"] or ZERO
             refund_total = refunds.aggregate(total=Sum("amount"))["total"] or ZERO
-            expense_total = expenses.aggregate(total=Sum("amount"))["total"] or ZERO
-            result["finance"] = {"received_payments": amount(received_total), "refunds": amount(refund_total), "expenses": amount(expense_total), "net_cash_result": amount(received_total - refund_total - expense_total), "outstanding_balances": amount(sum((Decimal(balance_for(b)["remaining"]) for b in active), ZERO))}
+            finance = {
+                "received_payments": amount(received_total),
+                "refunds": amount(refund_total),
+                "outstanding_balances": amount(sum((Decimal(balance_for(b)["remaining"]) for b in active), ZERO)),
+            }
+            # Expenses are recorded for the venue, not allocated across its courts.
+            if not court_id:
+                expenses = Expense.objects.filter(venue=venue, expense_date__range=(start_date, end_date))
+                expense_total = expenses.aggregate(total=Sum("amount"))["total"] or ZERO
+                finance.update(expenses=amount(expense_total),
+                               net_cash_result=amount(received_total - refund_total - expense_total))
+            result["finance"] = finance
         if request.query_params.get("export") == "xlsx":
             financial = can(request.user, venue, "finance_view")
             export_rows = [["شناسه", "زمین", "مشتری", "شماره", "زمان", "وضعیت", "منبع"] + (["قیمت توافقی (افغانی)"] if financial else [])]

@@ -145,6 +145,51 @@ class TenantManagementTests(TestCase):
         self.assertEqual(report.data["finance"]["received_payments"], "900.00")
         self.assertEqual(report.data["finance"]["net_cash_result"], "750.00")
 
+    def test_court_filtered_cash_includes_only_selected_court_and_omits_venue_expenses(self):
+        self.auth(self.finance)
+        peer = Court.objects.create(venue=self.venue, name="A2", price_90_minutes=Decimal("1200.00"))
+        peer_booking = Booking.objects.create(
+            court=peer, start_at=self.start, end_at=self.start + timedelta(minutes=90),
+            duration_minutes=90, status="confirmed", agreed_price=Decimal("1200.00"),
+        )
+        # Today's cash movements belong to their own court even though the games
+        # are on a different date. Shared venue expenses are never allocated to one court.
+        for booking, paid, refunded in (
+            (self.booking, "300.00", "50.00"),
+            (peer_booking, "800.00", "100.00"),
+            (self.other_booking, "700.00", "150.00"),
+        ):
+            payment = Payment.objects.create(
+                booking=booking, amount=Decimal(paid), method="cash", paid_at=timezone.now(), recorded_by=self.finance,
+            )
+            Refund.objects.create(
+                payment=payment, amount=Decimal(refunded), refunded_at=timezone.now(), notes="synthetic fixture", recorded_by=self.finance,
+            )
+        Expense.objects.create(
+            venue=self.venue, title="Shared electricity", category="services",
+            amount=Decimal("80.00"), expense_date=timezone.localdate(), recorded_by=self.finance,
+        )
+        today = timezone.localdate().isoformat()
+        endpoint = f"/api/bookings/manage/venues/{self.venue.id}/reports/"
+        params = {"start": today, "end": self.day.isoformat()}
+        chosen = self.client.get(endpoint, {**params, "court": self.court.id})
+        self.assertEqual(chosen.status_code, 200)
+        self.assertEqual(chosen.data["summary"]["bookings"], 1)
+        self.assertEqual(chosen.data["summary"]["booking_value"], "900.00")
+        self.assertEqual(chosen.data["finance"], {
+            "received_payments": "300.00", "refunds": "50.00", "outstanding_balances": "650.00",
+        })
+
+        cash_only = self.client.get(endpoint, {"start": today, "end": today, "court": self.court.id})
+        self.assertEqual(cash_only.data["summary"]["bookings"], 0)
+        self.assertEqual(cash_only.data["finance"]["received_payments"], "300.00")
+        whole = self.client.get(endpoint, params)
+        self.assertEqual(whole.data["finance"], {
+            "received_payments": "1100.00", "refunds": "150.00", "expenses": "80.00",
+            "net_cash_result": "870.00", "outstanding_balances": "1150.00",
+        })
+        self.assertEqual(self.client.get(endpoint, {**params, "court": self.other_court.id}).status_code, 400)
+
     def test_schedule_change_with_confirmed_booking_returns_conflict(self):
         self.auth(self.manager)
         schedule = CourtSchedule.objects.get(court=self.court)
