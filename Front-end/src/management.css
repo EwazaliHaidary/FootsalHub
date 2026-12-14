@@ -3,7 +3,7 @@
 .dashboard-card { min-width: 0; }
 .records-form { display: grid; gap: 15px; }
 .records-form h3, .dashboard-card h3 { line-height: 1.5; }
-.records-form label, .report-filters label, .calendar-controls label { display: grid; gap: 6px; color: #36564d; font-size: 13px; font-weight: 700; }
+.records-form :is(label, .solar-date-input), .report-filters :is(label, .solar-date-input), .calendar-controls :is(label, .solar-date-input) { display: grid; gap: 6px; color: #36564d; font-size: 13px; font-weight: 700; }
 .records-form input, .records-form textarea, .records-form select, .report-filters select, .calendar-controls select { min-width: 0; width: 100%; border: 1px solid #d7e5dc; border-radius: 9px; background: #fff; color: #163b30; padding: 10px 12px; }
 .records-form .button { justify-self: start; }
 .permission-checks { display: flex; flex-wrap: wrap; gap: 15px; }
@@ -39,7 +39,7 @@
 .mobile-dashboard-nav { overflow-x: auto; justify-content: flex-start; }
 .mobile-dashboard-nav a { flex: 0 0 68px; }
 @media (max-width: 1100px) { .calendar-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-navigation { width: 100%; } .report-filters > label, .calendar-controls > label { width: 100%; } .solar-date-fields select { flex: 1; } }
+@media (max-width: 700px) { .calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .calendar-navigation { width: 100%; } .report-filters > :is(label, .solar-date-input), .calendar-controls > :is(label, .solar-date-input) { width: 100%; } .solar-date-fields select { flex: 1; } }
 @media print {
   @page { size: A4; margin: 15mm; }
   html, body, .dashboard-shell, .dashboard-content, .dashboard-page { display: block !important; background: white !important; color: black !important; overflow: visible !important; }

@@ -1260,7 +1260,9 @@ h2 em {
 .auth-card label,
 .modal-form label,
 .venue-form label,
-.exception-form label {
+.venue-form .solar-date-input,
+.exception-form label,
+.exception-form .solar-date-input {
   font-size: 12px;
   font-weight: 700;
   color: #304d46;
