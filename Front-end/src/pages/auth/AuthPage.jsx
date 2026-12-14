@@ -40,13 +40,14 @@ export default function AuthPage({ mode = "login" }) {
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const { setAuthenticatedUser } = useAuth();
+  const { isLoading, setAuthenticatedUser } = useAuth();
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     defaultValues: isRegister
       ? { ...Object.fromEntries(details.map(([field]) => [field, ""])), password: "", password_confirm: "" }
       : { identifier: "", password: "" },
   });
   const submit = async (values) => {
+    if (isLoading) return;
     const parsed = (isRegister ? registrationSchema : loginSchema).safeParse(values);
     if (!parsed.success) {
       parsed.error.issues.forEach((issue) => setError(issue.path[0] || "root", { message: issue.message }));
@@ -111,9 +112,9 @@ export default function AuthPage({ mode = "login" }) {
           <label>رمز عبور{passwordInput("password", isRegister ? "new-password" : "current-password")}{errorFor("password")}</label>
           {isRegister && <label>تکرار رمز عبور{passwordInput("password_confirm", "new-password")}{errorFor("password_confirm")}</label>}
           {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
-          <button className="button button-primary button-full" disabled={isSubmitting} type="submit">
+          <button className="button button-primary button-full" disabled={isLoading || isSubmitting} type="submit">
             <LockKeyhole size={17} aria-hidden="true" />
-            {isSubmitting ? "لطفاً صبر کنید…" : isRegister ? "ساخت حساب" : "ورود"}
+            {isLoading ? "در حال آماده‌سازی…" : isSubmitting ? "لطفاً صبر کنید…" : isRegister ? "ساخت حساب" : "ورود"}
             <ArrowLeft size={17} aria-hidden="true" />
           </button>
         </form>
