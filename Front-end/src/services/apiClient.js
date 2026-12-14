@@ -21,6 +21,8 @@ apiClient.interceptors.request.use((config) => {
 });
 
 let refreshRequest;
+export const refreshSession = () =>
+  (refreshRequest ??= apiClient.post("/auth/token/refresh/").finally(() => { refreshRequest = undefined; }));
 
 apiClient.interceptors.response.use(
   (response) => response,
@@ -31,8 +33,7 @@ apiClient.interceptors.response.use(
 
     request._retry = true;
     try {
-      refreshRequest ??= apiClient.post("/auth/token/refresh/").finally(() => { refreshRequest = undefined; });
-      await refreshRequest;
+      await refreshSession();
       return apiClient(request);
     } catch (refreshError) {
       return Promise.reject(refreshError);

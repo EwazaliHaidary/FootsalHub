@@ -5,6 +5,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.db.models import Q
 from django.middleware.csrf import get_token
+from django.utils.cache import add_never_cache_headers, patch_vary_headers
 from django.utils.crypto import salted_hmac
 from rest_framework import exceptions, permissions, status
 from rest_framework.response import Response
@@ -68,13 +69,16 @@ def _clear_auth_cookies(response):
 
 
 class CsrfTokenView(APIView):
-    """Bootstrap a CSRF token before any state-changing authentication call."""
+    """Bootstrap CSRF and report whether attempting session renewal is worthwhile."""
 
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
-        response = Response(status=status.HTTP_204_NO_CONTENT)
+        # Presence is only a hint; the POST endpoint still validates and rotates the token.
+        response = Response({"refresh_available": bool(request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME))})
+        add_never_cache_headers(response)
+        patch_vary_headers(response, ("Cookie",))
         _set_csrf_cookie(response, request)
         return response
 

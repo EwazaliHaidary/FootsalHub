@@ -13,10 +13,14 @@ export function AuthProvider({ children }) {
     let active = true;
     bootRequest.current ??= authService
       .csrf()
-      .then(() => authService.me())
-      .catch((error) => {
-        if (androidClient && error.response?.status === 401) return authService.refresh();
-        throw error;
+      .then(({ data } = {}) => {
+        const renewalHint = data?.refresh_available;
+        // Older servers did not return a hint. Keep the existing Android recovery for them.
+        const canTryRenewal = renewalHint === true || (androidClient && typeof renewalHint !== "boolean");
+        return authService.me().catch((error) => {
+          if (canTryRenewal && error.response?.status === 401) return authService.refresh();
+          throw error;
+        });
       });
     bootRequest.current
       .then((result) => { if (active) setUser(result); })

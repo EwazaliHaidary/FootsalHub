@@ -145,6 +145,27 @@ class AuthenticationAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(response.data["error"]["message"], "شماره تماس، نام کاربری، ایمیل یا رمز عبور نادرست است.")
 
+    def test_csrf_bootstrap_reports_only_refresh_cookie_presence(self):
+        bootstrap_url = "/api/auth/csrf/"
+        anonymous = self.client.get(bootstrap_url)
+        self.assertEqual(anonymous.status_code, status.HTTP_200_OK)
+        self.assertEqual(anonymous.data, {"refresh_available": False})
+        self.assertIn("no-store", anonymous.headers["Cache-Control"])
+        self.assertIn("Cookie", anonymous.headers["Vary"])
+
+        created = self.register()
+        del self.client.cookies[settings.JWT_ACCESS_COOKIE_NAME]
+        self.assertEqual(self.client.get(self.me_url).status_code, status.HTTP_401_UNAUTHORIZED)
+        returning = self.client.get(bootstrap_url)
+        self.assertEqual(returning.data, {"refresh_available": True})
+        self.assertNotIn(self.client.cookies[settings.JWT_REFRESH_COOKIE_NAME].value, returning.content.decode())
+        renewed = self.client.post(self.refresh_url, format="json", **self.csrf_headers())
+        self.assertEqual(renewed.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(self.me_url).data["user"]["id"], created.data["user"]["id"])
+
+        self.client.post(self.logout_url, format="json", **self.csrf_headers())
+        self.assertEqual(self.client.get(bootstrap_url).data, {"refresh_available": False})
+
     def test_refresh_rotates_and_blacklists_old_token(self):
         registration = self.register()
         headers = self.csrf_headers(registration)
