@@ -781,22 +781,24 @@ function ScheduleRow({ weekday, schedule, onSave, isSaving }) {
 }
 
 function ExceptionForm({ courtId, onCreated, isSaving, error }) {
-  const [draft, setDraft] = useState({
-    date: "",
+  const [draft, setDraft] = useState(() => ({
+    date: today(),
     opening_time: "09:00",
     closing_time: "21:00",
     is_closed: false,
     reason: "",
-  });
+  }));
+  const pastDate = draft.date < today();
 
   return (
     <form
       className="exception-form"
       onSubmit={(event) => {
         event.preventDefault();
+        if (pastDate || isSaving) return;
         onCreated(courtId, draft, () =>
           setDraft({
-            date: "",
+            date: today(),
             opening_time: "09:00",
             closing_time: "21:00",
             is_closed: false,
@@ -805,16 +807,9 @@ function ExceptionForm({ courtId, onCreated, isSaving, error }) {
         );
       }}
     >
-      <label>
-        تاریخ
-        <input
-          type="date"
-          min={today()}
-          value={draft.date}
-          onChange={(event) => setDraft({ ...draft, date: event.target.value })}
-          required
-        />
-      </label>
+      <SolarDateInput label="تاریخ استثنا" value={draft.date}
+        onChange={(date) => setDraft((current) => ({ ...current, date }))} />
+      {pastDate && <p className="form-error" role="alert">تاریخ استثنا نباید پیش از امروز به وقت کابل باشد.</p>}
       <label className="check-label">
         <input
           type="checkbox"
@@ -857,7 +852,7 @@ function ExceptionForm({ courtId, onCreated, isSaving, error }) {
         />
       </label>
       {error && <p className="form-error">{errorMessage(error)}</p>}
-      <button className="button button-primary" disabled={isSaving}>
+      <button className="button button-primary" disabled={pastDate || isSaving}>
         <Plus size={17} /> {isSaving ? "در حال افزودن…" : "افزودن استثنا"}
       </button>
     </form>
@@ -1029,7 +1024,7 @@ export function SchedulesPage() {
                   <tbody>
                     {exceptions.data.map((exception) => (
                       <tr key={exception.id}>
-                        <td>{exception.date}</td>
+                        <td>{solarLabel(exception.date)}</td>
                         <td>
                           {exception.is_closed
                             ? "بسته"
