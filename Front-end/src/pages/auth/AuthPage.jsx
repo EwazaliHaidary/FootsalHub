@@ -8,6 +8,7 @@ import { authService } from "../../services/authService";
 import { useAuth } from "../../hooks/useAuth";
 import { markAndroidAccountUsed } from "../../mobile/accountHint";
 import { ThemeButton } from "../../mobile/theme";
+import AndroidServerButton from "../../mobile/AndroidServerButton";
 import { normalizeAfghanMobile } from "../../utils/afghanMobile";
 import { androidClient, demoClient } from "../../mobile/platform";
 
@@ -91,7 +92,7 @@ export default function AuthPage({ mode = "login" }) {
       <span>فوتسال هاب</span>
     </div>}
     <main className="auth-panel">
-      {androidClient && <div className="app-auth-bar"><BrandMark /><ThemeButton /></div>}
+      {androidClient && <div className="app-auth-bar"><BrandMark /><div className="app-top-end"><AndroidServerButton /><ThemeButton /></div></div>}
       <div className="auth-card">
         {demoClient && <p role="note" className="app-demo">این حساب آزمایشی است. نام و شمارهٔ ساختگی وارد کنید؛ معلومات به سرور فرستاده نمی‌شود.</p>}
         <p className="eyebrow">{isRegister ? "حساب تازه" : "خوش آمدید"}</p>

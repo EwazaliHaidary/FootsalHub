@@ -5,6 +5,7 @@ import { BrandMark } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
 import { demoClient } from "./platform";
 import FootballTabs from "./FootballTabs";
+import AndroidServerButton from "./AndroidServerButton";
 import { ThemeButton } from "./theme";
 
 export default function MobileLayout() {
@@ -22,7 +23,7 @@ export default function MobileLayout() {
     <header className="app-top">
       {topLevel ? <Link to="/" aria-label="صفحهٔ اصلی"><BrandMark /></Link>
         : <button type="button" className="app-back" onClick={() => navigate(parent)}><ChevronRight size={20} /> بازگشت</button>}
-      <div className="app-top-end"><span className="app-tag"><i /> {demoClient ? "نمایشی" : "رزرو فوتسال"}</span><ThemeButton /></div>
+      <div className="app-top-end"><span className="app-tag"><i /> {demoClient ? "نمایشی" : "رزرو فوتسال"}</span><AndroidServerButton /><ThemeButton /></div>
     </header>
     {demoClient && <p className="app-demo" role="note">سالون‌ها و رزروها ساختگی‌اند. معلومات واقعی وارد نکنید.</p>}
     <main key={pathname} className="app-main">

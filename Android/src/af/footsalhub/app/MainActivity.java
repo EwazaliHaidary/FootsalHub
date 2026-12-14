@@ -33,6 +33,7 @@ import java.util.Map;
 public final class MainActivity extends Activity {
     private static final String ROOT = "/__fh_app/";
     private static final String SAVE = "fh-save-png:";
+    private static final String CHANGE_SERVER = "fh-change-server";
     private static final int SAVE_FILE = 4;
     private static final String PENDING_RECEIPT = "pendingReceiptToken";
     private WebView web;
@@ -62,35 +63,66 @@ public final class MainActivity extends Activity {
         applyTheme(getPreferences(MODE_PRIVATE).getBoolean("dark", night));
         String candidate = AppConfig.ORIGIN.isEmpty() ? getPreferences(MODE_PRIVATE).getString("server", "") : AppConfig.ORIGIN;
         serverOrigin = ServerOrigin.parse(candidate);
-        if (serverOrigin == null) requestServer();
+        if (serverOrigin == null) requestServer(false);
         else openClient(state);
     }
 
-    private void requestServer() {
+    private boolean configurable() { return AppConfig.ORIGIN.isEmpty() && !AppConfig.DEMO; }
+
+    private void requestServer(boolean editing) {
         EditText field = new EditText(this);
         field.setSingleLine(true);
         field.setTextDirection(View.TEXT_DIRECTION_LTR);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         field.setHint("https://");
+        if (editing) { field.setText(serverOrigin); field.setSelection(field.length()); }
         FrameLayout box = new FrameLayout(this);
         int padding = (int) (22 * getResources().getDisplayMetrics().density);
         box.setPadding(padding, 0, padding, 0);
         box.addView(field);
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("اتصال به سرور فوتسال هاب")
-            .setMessage("آدرس HTTPS سرور خودت را وارد کن. مثال: https://example.com")
-            .setView(box).setCancelable(false)
-            .setNegativeButton("بستن اپ", (ignored, which) -> finish())
-            .setPositiveButton("اتصال", null).create();
+            .setMessage(editing
+                ? "فقط نشانی HTTPS سرور مورد اعتماد را وارد کن. تغییر نشانی از حساب اپ خارج می‌کند؛ رزروها روی سرور قبلی می‌مانند."
+                : "آدرس HTTPS سرور خودت را وارد کن. مثال: https://example.com")
+            .setView(box).setCancelable(editing)
+            .setNegativeButton(editing ? "انصراف" : "بستن اپ", (ignored, which) -> { if (!editing) finish(); })
+            .setPositiveButton(editing ? "ذخیرهٔ نشانی" : "اتصال", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             String origin = ServerOrigin.parse(field.getText().toString());
             if (origin == null) { field.setError("فقط آدرس HTTPS، بدون مسیر یا نام کاربری."); return; }
-            serverOrigin = origin;
-            getPreferences(MODE_PRIVATE).edit().putString("server", origin).apply();
             dialog.dismiss();
-            openClient(null);
+            if (origin.equals(serverOrigin)) return;
+            if (editing) {
+                discardWebView();
+                CookieManager.getInstance().removeAllCookies(removed -> {
+                    // Cookies may be shared across ports or parent domains. Never carry a session
+                    // to a newly chosen server; this only affects this app's WebView cookie store.
+                    if (!isFinishing() && !isDestroyed()) useOrigin(origin);
+                });
+            } else useOrigin(origin);
         }));
         dialog.show();
+    }
+
+    private void useOrigin(String origin) {
+        serverOrigin = origin;
+        getPreferences(MODE_PRIVATE).edit().putString("server", origin).apply();
+        openClient(null);
+    }
+
+    private void discardWebView() {
+        if (web == null) return;
+        WebView previous = web;
+        web = null;
+        previous.stopLoading();
+        canvas.removeView(previous);
+        previous.destroy();
+    }
+
+    @Override protected void onDestroy() {
+        discardWebView();
+        super.onDestroy();
     }
 
     private void applyTheme(boolean dark) {
@@ -141,7 +173,8 @@ public final class MainActivity extends Activity {
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (withinBundle(Uri.parse(url))) view.evaluateJavascript(
-                    "window.__footAndroid = true; window.dispatchEvent(new Event('fh-android-ready'));", null);
+                    "window.__footAndroid = true; window.__footCanChangeServer = " + configurable()
+                    + "; window.dispatchEvent(new Event('fh-android-ready'));", null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -155,6 +188,15 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean onJsPrompt(WebView view, String url, String message, String data, JsPromptResult result) {
                 if (!withinBundle(Uri.parse(url))) { result.cancel(); return true; }
+                if (CHANGE_SERVER.equals(message)) {
+                    if (!configurable() || receiptToken != null || view != web) {
+                        result.cancel();
+                    } else {
+                        result.confirm("ok");
+                        view.post(() -> { if (!isFinishing() && !isDestroyed() && view == web) requestServer(true); });
+                    }
+                    return true;
+                }
                 if ("fh-theme:dark".equals(message) || "fh-theme:light".equals(message)) {
                     boolean dark = "fh-theme:dark".equals(message);
                     applyTheme(dark);
