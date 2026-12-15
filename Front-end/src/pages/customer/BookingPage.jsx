@@ -25,7 +25,8 @@ import { SaveReservationImage } from "../../components/ReservationCard";
 import { EmptyState } from "../../components/ui";
 import { authService } from "../../services/authService";
 import { bookingService } from "../../services/bookingService";
-import { venueService } from "../../services/venueService";
+import VenueLoadError from "../../components/VenueLoadError";
+import { useVenueDetails } from "../../hooks/useVenueDetails";
 import { kabulToday, solarLabel } from "../../utils/solarDate";
 import { SolarDateInput } from "../manager/Scope";
 
@@ -105,14 +106,7 @@ export default function BookingPage() {
     const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(" ");
     if (fullName && !getValues("customer_name")) setValue("customer_name", fullName);
   }, [getValues, profile, setValue]);
-  const {
-    data: venue,
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ["venue", slug],
-    queryFn: () => venueService.getBySlug(slug),
-  });
+  const { data: venue, isLoading, error, refetch: retryVenue } = useVenueDetails(slug);
   const requestedCourt = venue?.courts.find((item) => item.id === selectedCourt);
   const court = requestedCourt ?? (venue?.courts.length === 1 ? venue.courts[0] : null);
   const courtId = court?.id ?? null;
@@ -177,15 +171,8 @@ export default function BookingPage() {
     return (
       <div className="page-shell loading-copy">در حال آماده‌سازی رزرو…</div>
     );
-  if (isError || !venue)
-    return (
-      <div className="page-shell">
-        <EmptyState
-          title="سالن پیدا نشد"
-          copy="لطفاً سالن دیگری را انتخاب کنید."
-        />
-      </div>
-    );
+  if (error || !venue)
+    return <VenueLoadError error={error} retry={retryVenue} />;
   return (
     <div className="booking-page">
       <div className="booking-heading">

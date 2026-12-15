@@ -1,33 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Clock3, MapPin, Phone } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import VenueAnnouncementList from "../../components/VenueAnnouncementList";
 import { EmptyState } from "../../components/ui";
-import { venueService } from "../../services/venueService";
+import VenueLoadError from "../../components/VenueLoadError";
+import { useVenueDetails } from "../../hooks/useVenueDetails";
 
 export default function VenueDetailsPage() {
   const { slug } = useParams();
-  const {
-    data: venue,
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ["venue", slug],
-    queryFn: () => venueService.getBySlug(slug),
-  });
+  const { data: venue, isLoading, error, refetch } = useVenueDetails(slug);
   if (isLoading)
     return (
       <div className="page-shell loading-copy">در حال دریافت معلومات سالن…</div>
     );
-  if (isError || !venue)
-    return (
-      <div className="page-shell">
-        <EmptyState
-          title="سالن پیدا نشد"
-          copy="به فهرست سالن‌ها برگردید و دوباره تلاش کنید."
-        />
-      </div>
-    );
+  if (error || !venue) return <VenueLoadError error={error} retry={refetch} />;
   const place = [venue.district, venue.city, venue.province]
     .filter(Boolean)
     .join("، ");
