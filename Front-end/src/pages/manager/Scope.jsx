@@ -12,7 +12,7 @@ function daysInSolarMonth(year, month) {
   return gregorianFromSolar(year, 12, 30) ? 30 : 29;
 }
 
-export function SolarDateInput({ label, value, onChange }) {
+export function SolarDateInput({ label, value, onChange, disabled = false }) {
   const { year, month, day } = solarParts(value);
   const maxDay = useMemo(() => daysInSolarMonth(year, month), [year, month]);
   const change = (key, raw) => {
@@ -25,13 +25,13 @@ export function SolarDateInput({ label, value, onChange }) {
   return <div className="solar-date-input" role="group" aria-label={label}>
     <span>{label}</span>
     <span className="solar-date-fields">
-      <select aria-label={`${label} روز`} value={day} onChange={(event) => change("day", event.target.value)}>
+      <select disabled={disabled} aria-label={`${label} روز`} value={day} onChange={(event) => change("day", event.target.value)}>
         {Array.from({ length: maxDay }, (_, index) => index + 1).map((number) => <option key={number} value={number}>{number}</option>)}
       </select>
-      <select aria-label={`${label} ماه`} value={month} onChange={(event) => change("month", event.target.value)}>
+      <select disabled={disabled} aria-label={`${label} ماه`} value={month} onChange={(event) => change("month", event.target.value)}>
         {afghanMonths.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
       </select>
-      <select aria-label={`${label} سال`} value={year} onChange={(event) => change("year", event.target.value)}>
+      <select disabled={disabled} aria-label={`${label} سال`} value={year} onChange={(event) => change("year", event.target.value)}>
         {Array.from({ length: 21 }, (_, index) => year - 10 + index).map((number) => <option key={number} value={number}>{number}</option>)}
       </select>
     </span>

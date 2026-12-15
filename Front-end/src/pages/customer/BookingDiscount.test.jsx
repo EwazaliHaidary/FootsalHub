@@ -162,3 +162,39 @@ test("a booking connection failure is reported and reconnect never submits it au
   await waitFor(() => expect(bookingService.availability).toHaveBeenCalledTimes(2));
   expect(bookingService.create).toHaveBeenCalledTimes(1);
 });
+
+test("a slow booking keeps the court, date and slot fixed until the server answers", async () => {
+  venueService.getBySlug.mockResolvedValue({
+    ...fixtureVenue, courts: [...fixtureVenue.courts, { id: 3, name: "زمین دوم", price_90_minutes: "700.00" }],
+  });
+  const later = { start_at: "2030-01-02T17:00:00Z", end_at: "2030-01-02T18:30:00Z", price: "700.00" };
+  bookingService.availability.mockResolvedValue([
+    { ...resumedSlot, status: "available" }, { ...later, status: "available" },
+  ]);
+  let finishRequest;
+  bookingService.create.mockImplementation(() => new Promise((_, reject) => { finishRequest = reject; }));
+  renderBooking(entry);
+  fireEvent.click(await screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ }));
+  fireEvent.change(screen.getByLabelText("نام و تخلص"), { target: { value: "Fixture Customer" } });
+  fireEvent.change(screen.getByLabelText("شماره تماس"), { target: { value: "0791234562" } });
+  const submit = screen.getByRole("button", { name: "ثبت رزرو" });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  expect(await screen.findByRole("button", { name: "در حال ثبت رزرو…" })).toBeDisabled();
+  const secondCourt = screen.getByRole("button", { name: /زمین دوم/ });
+  const dayPicker = screen.getByRole("combobox", { name: "تاریخ بازی روز" });
+  const secondSlot = screen.getByRole("button", { name: /^۲۱:۳۰.*خالی/ });
+  for (const field of [secondCourt, dayPicker, secondSlot]) expect(field).toBeDisabled();
+  fireEvent.click(secondCourt);
+  fireEvent.click(secondSlot);
+  expect(bookingService.availability).toHaveBeenCalledTimes(1);
+  expect(bookingService.create).toHaveBeenCalledTimes(1);
+  expect(bookingService.create.mock.calls[0][0]).toMatchObject({ court_id: 2, start_at: resumedSlot.start_at, quoted_price: "850.00" });
+  await act(async () => finishRequest({ response: { status: 409 } }));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(secondCourt).toBeEnabled();
+  expect(dayPicker).toBeEnabled();
+  expect(screen.getByLabelText("نام و تخلص")).toHaveValue("Fixture Customer");
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
+  expect(bookingService.create).toHaveBeenCalledTimes(1);
+});

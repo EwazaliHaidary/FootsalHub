@@ -8,7 +8,7 @@ import {
   MapPin,
   Phone,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   Link,
@@ -136,11 +136,13 @@ export default function BookingPage() {
   if (slot) bookingSearch.set("start", slot.start_at);
   const authState = { from: { pathname: `/book/${slug}`, search: `?${bookingSearch}` } };
 
+  const submitLocked = useRef(false);
   const createBooking = useMutation({
     mutationFn: bookingService.create,
     // Only submit in response to the customer's action, never on reconnect.
     networkMode: "always",
     retry: false,
+    onSettled: () => { submitLocked.current = false; },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
       queryClient.invalidateQueries({
@@ -161,7 +163,7 @@ export default function BookingPage() {
     },
   });
   const submit = (form) => {
-    if (!user || createBooking.isPending || !court || !slot) return;
+    if (!user || submitLocked.current || createBooking.isPending || !court || !slot) return;
     const parsed = schema.safeParse(form);
     if (!parsed.success) {
       parsed.error.issues.forEach((issue) =>
@@ -169,6 +171,7 @@ export default function BookingPage() {
       );
       return;
     }
+    submitLocked.current = true;
     createBooking.mutate({
       court_id: court.id,
       start_at: slot.start_at,
@@ -204,7 +207,9 @@ export default function BookingPage() {
                     type="button"
                     key={item.id}
                     className={`court-choice ${courtId === item.id ? "selected" : ""}`}
+                    disabled={createBooking.isPending}
                     onClick={() => {
+                      if (submitLocked.current) return;
                       setSelectedCourt(item.id);
                       setSelectedStart(null);
                       createBooking.reset();
@@ -233,8 +238,9 @@ export default function BookingPage() {
               <SolarDateInput
                 label="تاریخ بازی"
                 value={date}
+                disabled={createBooking.isPending}
                 onChange={(value) => {
-                  if (validBookingDate(value, kabulToday())) {
+                  if (!submitLocked.current && validBookingDate(value, kabulToday())) {
                     setDate(value);
                     setSelectedStart(null);
                     createBooking.reset();
@@ -277,8 +283,9 @@ export default function BookingPage() {
                         type="button"
                         key={item.start_at}
                         className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`}
-                        disabled={item.status !== "available"}
+                        disabled={item.status !== "available" || createBooking.isPending}
                         onClick={() => {
+                          if (submitLocked.current) return;
                           setSelectedCourt(court.id);
                           setSelectedStart(item.start_at);
                           createBooking.reset();
@@ -352,7 +359,7 @@ export default function BookingPage() {
               <Link className="button button-primary" to="/login" state={authState}>ورود برای ثبت رزرو</Link>
               <p><Link className="text-link" to="/register" state={authState}>ساخت حساب</Link></p>
             </div>
-          ) : <form onSubmit={handleSubmit(submit)} noValidate>
+          ) : <form onSubmit={(event) => void handleSubmit(submit)(event)} noValidate>
             {demoClient && <p>این رزرو فقط برای آزمایش است و با بستن اپ پاک می‌شود.</p>}
             <label htmlFor="customer-name">نام و تخلص</label>
             <input
