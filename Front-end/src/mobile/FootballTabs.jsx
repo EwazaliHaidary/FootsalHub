@@ -1,11 +1,12 @@
 import { CalendarDays, House, Search, UserRound } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 
+const inSection = (path, root) => path === root || path.startsWith(`${root}/`);
 const tabFor = (path) => {
-  if (path.startsWith("/account/bookings") || path === "/booking-confirmed") return 2;
-  if (path.startsWith("/account") || path === "/login" || path === "/register") return 3;
-  if (path.startsWith("/venues") || path.startsWith("/book/")) return 1;
+  if (inSection(path, "/account/bookings") || path === "/booking-confirmed") return 2;
+  if (inSection(path, "/account") || path === "/login" || path === "/register") return 3;
+  if (inSection(path, "/venues") || path.startsWith("/book/")) return 1;
   return 0;
 };
 
@@ -14,7 +15,8 @@ export default function FootballTabs({ pathname, user }) {
   const ball = useRef(null);
   const animation = useRef(null);
   const prior = useRef(null);
-  const active = tabFor(pathname);
+  const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  const active = tabFor(path);
 
   useLayoutEffect(() => {
     const dot = ball.current;
@@ -62,14 +64,15 @@ export default function FootballTabs({ pathname, user }) {
 
   useLayoutEffect(() => () => animation.current?.cancel(), []);
 
-  const items = [[House, "/", "خانه", true], [Search, "/venues", "سالون‌ها", false],
-    [CalendarDays, "/account/bookings", "رزروهای من", false],
-    [UserRound, user ? "/account" : "/login", "حساب من", true]];
+  const items = [[House, "/", "خانه"], [Search, "/venues", "سالون‌ها"],
+    [CalendarDays, "/account/bookings", "رزروهای من"],
+    [UserRound, user ? "/account" : "/login", "حساب من"]];
   return <nav ref={nav} className="app-tabs" aria-label="منوی اپ">
-    {items.map(([Icon, to, label, end], index) =>
-      <NavLink key={label} end={end} to={to} className={index === active ? "selected-tab" : undefined}>
+    {items.map(([Icon, to, label], index) =>
+      <Link key={label} to={to} className={index === active ? "selected-tab" : undefined}
+        aria-current={index === active ? (path === to ? "page" : "location") : undefined}>
         <Icon size={22} aria-hidden="true" /><span>{label}</span>
-      </NavLink>)}
+      </Link>)}
     <span ref={ball} className="app-tab-ball" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="18" height="18">
         <circle cx="12" cy="12" r="10" fill="#f4ffe0" stroke="#13382a" strokeWidth="1.3"/>

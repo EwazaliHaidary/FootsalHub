@@ -72,3 +72,30 @@ test("re-centers the ball if the phone rotates during a bounce, then animates th
   expect(ball.style.left).toBe("630px");
   expect(ball.animate).toHaveBeenCalledTimes(2);
 });
+
+test.each([
+  ["/", 0, "page", true],
+  ["/venues", 1, "page", true],
+  ["/venues/grand-arena", 1, "location", true],
+  ["/book/grand-arena", 1, "location", true],
+  ["/account/bookings?page=2", 2, "page", true],
+  ["/account/bookings/29", 2, "location", true],
+  ["/booking-confirmed", 2, "location", true],
+  ["/account", 3, "page", true],
+  ["/account/settings", 3, "location", true],
+  ["/login", 3, "page", false],
+  ["/register", 3, "location", false],
+  ["/contact", 0, "location", false],
+])("announces exactly the visually selected section at %s", (route, index, aria, user) => {
+  const { container } = render(<MemoryRouter initialEntries={[route]}>
+    <RouteTabs user={user ? { id: 29 } : null} />
+  </MemoryRouter>);
+  const links = screen.getAllByRole("link");
+  expect(container.querySelectorAll("[aria-current]")).toHaveLength(1);
+  expect(links[index]).toHaveAttribute("aria-current", aria);
+  expect(links[index]).toHaveClass("selected-tab");
+});
+
+function RouteTabs({ user }) {
+  return <FootballTabs pathname={useLocation().pathname} user={user} />;
+}

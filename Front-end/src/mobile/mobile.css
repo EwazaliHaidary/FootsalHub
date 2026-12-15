@@ -21,7 +21,6 @@
 .app-nearby a{display:flex;align-items:center;gap:8px;min-height:51px;padding:8px 13px;border:1px solid #dce6db;background:#fff;border-radius:15px;font-weight:800}
 .app-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;bottom:0;inset-inline:0;z-index:20;padding:6px 8px max(7px,env(safe-area-inset-bottom));background:#fff;box-shadow:0 -4px 24px #0b251415}
 .app-tabs a{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;min-height:52px;border-radius:14px;margin:0 2px;font-size:.71rem;color:#40594f;text-align:center}
-.app-tabs a.active{background:#e6f6dd;color:#153f21;font-weight:900}
 .mobile-client :focus-visible{outline:3px solid #287356;outline-offset:3px}
 .mobile-client .button,.mobile-client select,.mobile-client input:not([type=checkbox]){min-height:44px}
 .mobile-client .venue-grid{grid-template-columns:minmax(0,1fr)}
