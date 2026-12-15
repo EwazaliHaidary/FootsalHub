@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useAuth.mockReturnValue({ user: { id: 42 } });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); onlineManager.setOnline(true); });
 
 test("booking sends the selected sale price and requires re-selection if it changes", async () => {
   const start = "2030-01-02T15:30:00Z";
@@ -131,4 +131,34 @@ test("a stale court link falls back to the only court without restoring the old 
   expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /۲۰:۰۰.*خالی/ }));
   expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
+});
+
+test("offline availability shows a retry rather than claiming the venue has no slots", async () => {
+  onlineManager.setOnline(false);
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValue([{ ...resumedSlot, status: "available" }]);
+  renderBooking(entry);
+  expect(await screen.findByText("زمان‌ها بارگذاری نشد")).toBeVisible();
+  expect(screen.queryByText("زمانی موجود نیست")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+  expect(await screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ })).toBeVisible();
+  expect(bookingService.availability).toHaveBeenLastCalledWith(2, "2030-01-02");
+});
+
+test("a booking connection failure is reported and reconnect never submits it automatically", async () => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([{ ...resumedSlot, status: "available" }]);
+  bookingService.create.mockRejectedValue(new Error("Offline"));
+  renderBooking(entry);
+  fireEvent.click(await screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ }));
+  fireEvent.change(screen.getByLabelText("نام و تخلص"), { target: { value: "Fixture Customer" } });
+  fireEvent.change(screen.getByLabelText("شماره تماس"), { target: { value: "0791234562" } });
+  onlineManager.setOnline(false);
+  fireEvent.click(screen.getByRole("button", { name: "ثبت رزرو" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("ارتباط با سرور برقرار نشد");
+  expect(bookingService.create).toHaveBeenCalledTimes(1);
+  await act(async () => { onlineManager.setOnline(true); });
+  await waitFor(() => expect(bookingService.availability).toHaveBeenCalledTimes(2));
+  expect(bookingService.create).toHaveBeenCalledTimes(1);
 });

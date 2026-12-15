@@ -64,6 +64,8 @@ const requestError = (error) => {
   if (error.response?.data?.error?.code === "booking_price_changed")
     return error.response.data.error.message;
   if (error.response?.status === 409) return conflictMessage;
+  if (!error.response)
+    return "ارتباط با سرور برقرار نشد. پیش از تلاش دوباره، «رزروهای من» را بررسی کنید.";
   if (error.response?.status === 429)
     return "تعداد درخواست‌های شما بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.";
   return (
@@ -120,6 +122,10 @@ export default function BookingPage() {
     queryFn: () => bookingService.availability(courtId, date),
     enabled: Boolean(court && date),
     staleTime: 0,
+    // Distinguish an unavailable connection from a successfully empty schedule.
+    networkMode: "always",
+    retry: false,
+    refetchOnReconnect: true,
   });
   // Restore only a currently available slot and use the server's current quote.
   const slot = slotsError || !requestedCourt ? null : slots.find(
@@ -132,6 +138,9 @@ export default function BookingPage() {
 
   const createBooking = useMutation({
     mutationFn: bookingService.create,
+    // Only submit in response to the customer's action, never on reconnect.
+    networkMode: "always",
+    retry: false,
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
       queryClient.invalidateQueries({
