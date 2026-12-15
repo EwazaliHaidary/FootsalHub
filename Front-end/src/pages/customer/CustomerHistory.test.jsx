@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { bookingService } from "../../services/bookingService";
@@ -25,7 +25,7 @@ beforeEach(() => {
     : { results: [two], count: 23, next: null, previous: "/bookings/" });
   bookingService.detail.mockResolvedValue(two);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); onlineManager.setOnline(true); vi.restoreAllMocks(); });
 
 function open(path) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -68,4 +68,34 @@ test("offers a way back to page one from an unavailable page", async () => {
   open("/account/bookings?page=999");
   fireEvent.click(await screen.findByRole("link", { name: "صفحهٔ اول" }));
   expect(await screen.findByText("سالون صفحه اول")).toBeInTheDocument();
+});
+
+test.each([
+  ["/account", "summary", "آمار رزروها بارگذاری نشد", "سالون صفحه اول"],
+  ["/account/bookings?page=2", "mine", "رزروها بارگذاری نشد", "سالون صفحه دوم"],
+  ["/account/bookings/1", "detail", "جزئیات رزرو بارگذاری نشد", "سالون صفحه دوم"],
+])("offline %s offers a retry and keeps the destination", async (path, action, message, result) => {
+  onlineManager.setOnline(false);
+  bookingService.summary.mockResolvedValue({ total: 1, upcoming_count: 1, pending: 0, confirmed: 1, upcoming: [one] });
+  bookingService[action].mockRejectedValueOnce(new Error("Network unavailable"));
+  open(path);
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.queryByText("رزرو پیدا نشد")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+  expect(await screen.findByText(result)).toBeVisible();
+  if (action === "mine") expect(bookingService.mine.mock.calls).toEqual([[2], [2]]);
+});
+
+test("a cancellation that fails offline is not submitted again on reconnect", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  bookingService.setStatus.mockRejectedValue(new Error("Network unavailable"));
+  open("/account/bookings");
+  await screen.findByText("سالون صفحه اول");
+  onlineManager.setOnline(false);
+  fireEvent.click(screen.getByRole("button", { name: "لغو" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("پیش از تلاش دوباره");
+  expect(bookingService.setStatus.mock.calls).toEqual([[23, "cancelled"]]);
+  await act(async () => { onlineManager.setOnline(true); });
+  await waitFor(() => expect(bookingService.mine).toHaveBeenCalledTimes(2));
+  expect(bookingService.setStatus).toHaveBeenCalledTimes(1);
 });

@@ -86,6 +86,10 @@ function BookingRows({ bookings, onCancel, cancellingId, page, upcoming = false 
 }
 
 const myBookingKey = (userId) => ["my-bookings", userId];
+// An offline cold load must yield a real error, not a paused query with no data.
+const bookingReadOptions = { networkMode: "always", retry: false, refetchOnReconnect: "always" };
+const cancellationError = (error) => error.response ? requestError(error)
+  : "ارتباط با سرور برقرار نشد. پیش از تلاش دوباره وضعیت رزرو را بررسی کنید.";
 const pageOf = (value) => {
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? number : 1;
@@ -97,6 +101,9 @@ function useCancellation(userId) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id) => bookingService.setStatus(id, "cancelled"),
+    // A confirmed cancellation is not held for execution later on reconnect.
+    networkMode: "always",
+    retry: false,
     onSuccess: () => client.invalidateQueries({ queryKey: myBookingKey(userId) }),
   });
 }
@@ -109,6 +116,7 @@ export function CustomerDashboard() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: [...myBookingKey(user.id), "summary"],
     queryFn: bookingService.summary,
+    ...bookingReadOptions,
   });
   const cancel = useCancellation(user.id);
   const metrics = [
@@ -150,7 +158,7 @@ export function CustomerDashboard() {
               />
             ))}
           </div>
-          {cancel.isError && <p className="form-error">{requestError(cancel.error)}</p>}
+          {cancel.isError && <p className="form-error" role="alert">{cancellationError(cancel.error)}</p>}
           <section className="dashboard-card recent-table">
             <div className="card-heading">
               <div>
@@ -180,7 +188,7 @@ export function MyBookingsPage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [...myBookingKey(user.id), "page", page],
     queryFn: () => bookingService.mine(page),
-    retry: (failures, problem) => problem.response?.status !== 404 && failures < 1,
+    ...bookingReadOptions,
   });
   const cancel = useCancellation(user.id);
   const badPage = error?.response?.status === 404 && page > 1;
@@ -195,7 +203,7 @@ export function MyBookingsPage() {
         <Link className="button button-primary" to="/venues">پیدا کردن زمین</Link>
       </div>
       <section className="dashboard-card">
-        {cancel.isError && <p className="form-error" role="alert">{requestError(cancel.error)}</p>}
+        {cancel.isError && <p className="form-error" role="alert">{cancellationError(cancel.error)}</p>}
         {isLoading ? (
           <p className="loading-copy" role="status">در حال بارگذاری رزروها…</p>
         ) : isError ? (
@@ -230,15 +238,22 @@ export function BookingDetailsPage() {
   const booking = useQuery({
     queryKey: ["my-bookings", user?.id, "detail", id],
     queryFn: () => bookingService.detail(id),
+    ...bookingReadOptions,
   });
 
   if (booking.isLoading) {
     return <div className="page-shell loading-copy">در حال بارگذاری جزئیات رزرو…</div>;
   }
   if (booking.isError) {
+    const missing = booking.error?.response?.status === 404;
     return (
       <div className="page-shell">
-        <EmptyState title="رزرو پیدا نشد" copy="به فهرست رزروهای خود برگردید." />
+        <div role="alert">
+          <EmptyState title={missing ? "رزرو پیدا نشد" : "جزئیات رزرو بارگذاری نشد"}
+            copy={missing ? "به فهرست رزروهای خود برگردید." : "اتصال را بررسی کنید و دوباره تلاش کنید."} />
+        </div>
+        <Link className="button button-outline" to={backTo}>بازگشت به رزروها</Link>
+        {!missing && <button className="button button-primary" type="button" onClick={() => void booking.refetch()}>تلاش دوباره</button>}
       </div>
     );
   }
