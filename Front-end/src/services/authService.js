@@ -1,4 +1,4 @@
-import { apiClient, refreshSession } from "./apiClient";
+import { apiClient, endSession, refreshSession } from "./apiClient";
 
 const unwrapUser = (response) => response.data.user;
 
@@ -8,7 +8,7 @@ export const authService = {
   login: (payload) => apiClient.post("/auth/login/", payload).then(unwrapUser),
   me: () => apiClient.get("/auth/me/").then(unwrapUser),
   refresh: () => refreshSession().then(unwrapUser),
-  logout: () => apiClient.post("/auth/logout/"),
+  logout: endSession,
   profile: () => apiClient.get("/auth/profile/").then((response) => response.data.profile),
   updateProfile: (payload) =>
     apiClient.patch("/auth/profile/", payload).then((response) => response.data.profile),

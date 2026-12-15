@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -16,7 +17,7 @@ const account = { id: 42, role: "customer" };
 const responseError = (status) => ({ response: { status } });
 
 function openHistory() {
-  render(<StrictMode>
+  render(<StrictMode><QueryClientProvider client={new QueryClient()}>
     <AuthProvider>
       <MemoryRouter initialEntries={["/account/bookings"]}>
         <Routes>
@@ -27,7 +28,7 @@ function openHistory() {
         </Routes>
       </MemoryRouter>
     </AuthProvider>
-  </StrictMode>);
+  </QueryClientProvider></StrictMode>);
 }
 
 afterEach(cleanup);

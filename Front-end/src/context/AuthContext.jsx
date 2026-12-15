@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { authService } from "../services/authService";
 import { androidClient } from "../mobile/platform";
 import { AuthContext } from "./authContext";
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -35,19 +37,12 @@ export function AuthProvider({ children }) {
       isLoading,
       setAuthenticatedUser: setUser,
       logout: async () => {
-        if (androidClient) {
-          await authService.logout();
-          setUser(null);
-          return;
-        }
-        try {
-          await authService.logout();
-        } finally {
-          setUser(null);
-        }
+        await authService.logout();
+        queryClient.clear();
+        setUser(null);
       },
     }),
-    [user, isLoading],
+    [user, isLoading, queryClient],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

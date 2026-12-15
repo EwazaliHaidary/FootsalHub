@@ -49,3 +49,5 @@
   .report-print .dashboard-grid-two { display: block; }
   .report-print .dashboard-card { margin: 10px 0; }
 }
+
+.dashboard-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }

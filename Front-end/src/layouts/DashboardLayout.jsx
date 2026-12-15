@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
+import LogoutButton from "../components/auth/LogoutButton";
 import { BrandMark } from "../components/ui";
 import { venueService } from "../services/venueService";
 
@@ -88,13 +89,13 @@ export default function DashboardLayout({ area = "manager" }) {
             </p>
             <h1>{title}</h1>
           </div>
-          <NavLink
+          <div className="dashboard-account-actions"><LogoutButton /><NavLink
             className="profile-button"
             to="/account"
             aria-label="تنظیمات حساب"
           >
             {initials} <ChevronDown size={15} />
-          </NavLink>
+          </NavLink></div>
         </header>
         <div className="dashboard-page">
           <Outlet />
