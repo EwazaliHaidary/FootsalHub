@@ -273,7 +273,11 @@ export function BookingDetailsPage() {
 export function ProfileSettingsPage() {
   const { user, setAuthenticatedUser } = useAuth();
   const navigate = useNavigate();
-  const profile = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile });
+  const profile = useQuery({
+    queryKey: ["profile", user?.id],
+    queryFn: authService.profile,
+    ...bookingReadOptions,
+  });
   const [details, setDetails] = useState(null);
   const [passwords, setPasswords] = useState({
     current_password: "",
@@ -287,7 +291,10 @@ export function ProfileSettingsPage() {
     phone_number: profile.data?.phone_number || "",
   };
 
+  // Account writes require an explicit submit; never queue them for reconnect.
   const updateProfile = useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: () => authService.updateProfile(Object.fromEntries(
       Object.entries(profileDetails).filter(([key, value]) => !["first_name", "last_name"].includes(key) || value.trim())
     )),
@@ -297,6 +304,8 @@ export function ProfileSettingsPage() {
     },
   });
   const changePassword = useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: () => authService.changePassword(passwords),
     onSuccess: () => {
       setAuthenticatedUser(null);
@@ -307,8 +316,11 @@ export function ProfileSettingsPage() {
   if (profile.isLoading) {
     return <div className="page-shell loading-copy">در حال بارگذاری حساب…</div>;
   }
-  if (profile.isError) {
-    return <EmptyState title="حساب بارگذاری نشد" copy="لطفاً دوباره وارد شوید." />;
+  if (profile.isError && !profile.data) {
+    return <div className="page-shell" role="alert">
+      <EmptyState title="حساب بارگذاری نشد" copy="اتصال را بررسی کنید و دوباره تلاش کنید." />
+      <button type="button" className="button button-outline" onClick={() => void profile.refetch()}>تلاش دوباره</button>
+    </div>;
   }
 
   return (
@@ -367,7 +379,8 @@ export function ProfileSettingsPage() {
             </label>
           </div>
           {updateProfile.isError && (
-            <p className="form-error">{requestError(updateProfile.error)}</p>
+            <p className="form-error" role="alert">{updateProfile.error.response ? requestError(updateProfile.error)
+              : "ذخیرهٔ معلومات تأیید نشد. پیش از تلاش دوباره، اتصال و معلومات حساب را بررسی کنید."}</p>
           )}
           <button className="button button-primary" disabled={updateProfile.isPending}>
             {updateProfile.isPending ? "در حال ذخیره…" : "ذخیره حساب"}
@@ -420,7 +433,8 @@ export function ProfileSettingsPage() {
             با تغییر رمز عبور، از همهٔ نشست‌های مرورگر خارج می‌شوید.
           </p>
           {changePassword.isError && (
-            <p className="form-error">{requestError(changePassword.error)}</p>
+            <p className="form-error" role="alert">{changePassword.error.response ? requestError(changePassword.error)
+              : "تغییر رمز تأیید نشد. پیش از تلاش دوباره، ابتدا بررسی کنید که آیا با رمز تازه می‌توانید وارد شوید."}</p>
           )}
           <button className="button button-dark" disabled={changePassword.isPending}>
             {changePassword.isPending ? "در حال به‌روزرسانی…" : "تغییر رمز عبور"}
