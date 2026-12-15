@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { bookingService } from "../../services/bookingService";
 import { useAuth } from "../../hooks/useAuth";
 import { venueService } from "../../services/venueService";
+import { kabulToday } from "../../utils/solarDate";
 import BookingPage from "./BookingPage";
 
 vi.mock("../../services/bookingService", () => ({
@@ -109,4 +110,25 @@ test.each(["available", "reserved"])("post-auth selection reflects the current %
     expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
   }
   expect(bookingService.create).not.toHaveBeenCalled();
+});
+
+test.each(["2030-02-30", "2030-99-99", "2020-01-01"])("bad date (%s) falls back to Kabul today without restoring a slot", async (invalidDate) => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([{ ...resumedSlot, status: "available" }]);
+  renderBooking(`/book/kabul?court=2&date=${invalidDate}&start=${encodeURIComponent(resumedSlot.start_at)}`);
+  expect(await screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ })).toHaveAttribute("aria-pressed", "false");
+  expect(bookingService.availability).toHaveBeenCalledWith(2, kabulToday());
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
+});
+
+test("a stale court link falls back to the only court without restoring the old court's slot", async () => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([{ ...resumedSlot, status: "available" }]);
+  renderBooking(`/book/kabul?court=999&date=2030-01-02&start=${encodeURIComponent(resumedSlot.start_at)}`);
+  expect(await screen.findByRole("button", { name: /زمین اول/ })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ })).toHaveAttribute("aria-pressed", "false");
+  expect(bookingService.availability).toHaveBeenCalledWith(2, "2030-01-02");
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /۲۰:۰۰.*خالی/ }));
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
 });

@@ -26,21 +26,14 @@ import { EmptyState } from "../../components/ui";
 import { authService } from "../../services/authService";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
-import { solarLabel } from "../../utils/solarDate";
+import { kabulToday, solarLabel } from "../../utils/solarDate";
 import { SolarDateInput } from "../manager/Scope";
 
-const kabultoday = () => {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Kabul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const value = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  );
-  return `${value.year}-${value.month}-${value.day}`;
-};
+function validBookingDate(value, today) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < today) return false;
+  const day = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
+}
 const dateLabel = (value) =>
   value ? solarLabel(value) : "تاریخ را انتخاب کنید";
 const timeLabel = (value) =>
@@ -84,15 +77,19 @@ export default function BookingPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [selectedCourt, setSelectedCourt] = useState(
-    Number(params.get("court")) || null,
-  );
-  const [date, setDate] = useState(() => {
-    const requestedDay = params.get("date") || "";
-    const today = kabultoday();
-    return /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay >= today ? requestedDay : today;
+  const initialDay = params.get("date");
+  const today = kabulToday();
+  const validLinkDay = validBookingDate(initialDay, today);
+  const [selectedCourt, setSelectedCourt] = useState(() => {
+    const raw = params.get("court") || "";
+    if (!/^[1-9][0-9]*$/.test(raw)) return null;
+    const id = Number(raw);
+    return Number.isSafeInteger(id) ? id : null;
   });
-  const [selectedStart, setSelectedStart] = useState(() => params.get("start") || null);
+  const [date, setDate] = useState(() => validLinkDay ? initialDay : today);
+  const [selectedStart, setSelectedStart] = useState(() =>
+    validLinkDay && /^[1-9][0-9]*$/.test(params.get("court") || "") ? params.get("start") : null,
+  );
   const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: Boolean(user) });
   const {
     getValues,
@@ -116,9 +113,9 @@ export default function BookingPage() {
     queryKey: ["venue", slug],
     queryFn: () => venueService.getBySlug(slug),
   });
-  const courtId =
-    selectedCourt || (venue?.courts.length === 1 ? venue.courts[0].id : null);
-  const court = venue?.courts.find((item) => item.id === courtId);
+  const requestedCourt = venue?.courts.find((item) => item.id === selectedCourt);
+  const court = requestedCourt ?? (venue?.courts.length === 1 ? venue.courts[0] : null);
+  const courtId = court?.id ?? null;
   const {
     data: slots = [],
     isLoading: slotsLoading,
@@ -131,7 +128,7 @@ export default function BookingPage() {
     staleTime: 0,
   });
   // Restore only a currently available slot and use the server's current quote.
-  const slot = slotsError ? null : slots.find(
+  const slot = slotsError || !requestedCourt ? null : slots.find(
     (item) => item.start_at === selectedStart && item.status === "available",
   );
   const bookingSearch = new URLSearchParams({ date });
@@ -241,7 +238,7 @@ export default function BookingPage() {
                 label="تاریخ بازی"
                 value={date}
                 onChange={(value) => {
-                  if (value >= kabultoday()) {
+                  if (validBookingDate(value, kabulToday())) {
                     setDate(value);
                     setSelectedStart(null);
                     createBooking.reset();
@@ -275,7 +272,7 @@ export default function BookingPage() {
                 </>
               ) : slots.length ? (
                 <>
-                  {selectedStart && !slot && (
+                  {selectedStart && requestedCourt && !slot && (
                     <p role="status" className="muted">زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.</p>
                   )}
                   <div className="slot-grid">
@@ -286,6 +283,7 @@ export default function BookingPage() {
                         className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`}
                         disabled={item.status !== "available"}
                         onClick={() => {
+                          setSelectedCourt(court.id);
                           setSelectedStart(item.start_at);
                           createBooking.reset();
                         }}
