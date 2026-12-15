@@ -5,7 +5,8 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce, Greatest
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -35,6 +36,19 @@ def venue_for(request, venue_id, capability="view"):
 
 def amount(value):
     return str(value or ZERO)
+
+
+def outstanding_for(bookings):
+    """Sum remaining balances without loading or querying each booking separately."""
+    # Aggregate the two ledgers separately. Joining both would multiply payment
+    # rows for payments with more than one refund.
+    money = DecimalField(max_digits=24, decimal_places=2)
+    paid = Payment.objects.filter(booking_id=OuterRef("pk")).order_by().values("booking_id").annotate(total=Sum("amount")).values("total")
+    refunded = Refund.objects.filter(payment__booking_id=OuterRef("pk")).order_by().values("payment__booking_id").annotate(total=Sum("amount")).values("total")
+    zero = Value(ZERO, output_field=money)
+    remainder = F("agreed_price") - Coalesce(Subquery(paid, output_field=money), zero) + Coalesce(Subquery(refunded, output_field=money), zero)
+    total = bookings.aggregate(total=Sum(Greatest(remainder, zero, output_field=money)))["total"]
+    return amount((total or ZERO).quantize(ZERO))
 
 
 def balance_for(booking):
@@ -185,9 +199,9 @@ class DashboardAPIView(APIView):
             metrics.update({
                 "today_received_payments": amount(Payment.objects.filter(booking__court__venue=venue, paid_at__gte=start, paid_at__lt=end).aggregate(total=Sum("amount"))["total"]),
                 "today_expenses": amount(Expense.objects.filter(venue=venue, expense_date=today).aggregate(total=Sum("amount"))["total"]),
-                "outstanding_payments": amount(sum((Decimal(balance_for(b)["remaining"]) for b in bookings.filter(status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED])), ZERO)),
+                "outstanding_payments": outstanding_for(bookings.filter(status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED])),
             })
-        recent = list(bookings.select_related("court").order_by("-created_at")[:8])
+        recent = list(bookings.select_related("court", "customer").order_by("-created_at")[:8])
         return Response({"metrics": metrics, "recent_bookings": [{"id": b.id, "name": b.guest_name or (b.customer.username if b.customer_id else ""), "court": b.court.name, "start_at": b.start_at, "status": b.status} for b in recent]})
 
 
@@ -244,7 +258,7 @@ class ReportAPIView(APIView):
             finance = {
                 "received_payments": amount(received_total),
                 "refunds": amount(refund_total),
-                "outstanding_balances": amount(sum((Decimal(balance_for(b)["remaining"]) for b in active), ZERO)),
+                "outstanding_balances": outstanding_for(bookings.filter(status__in=[Booking.Status.CONFIRMED, Booking.Status.COMPLETED])),
             }
             # Expenses are recorded for the venue, not allocated across its courts.
             if not court_id:

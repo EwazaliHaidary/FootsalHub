@@ -4,7 +4,9 @@ from io import BytesIO
 from zipfile import ZipFile
 from xml.etree.ElementTree import fromstring
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -36,6 +38,34 @@ class TenantManagementTests(TestCase):
 
     def auth(self, user):
         self.client.force_authenticate(user)
+
+    def test_dashboard_debt_stays_correct_as_bookings_grow_without_per_booking_queries(self):
+        self.auth(self.owner)
+        url = f"/api/bookings/manage/venues/{self.venue.id}/dashboard/"
+        payment = Payment.objects.create(booking=self.booking, amount=Decimal("300.00"), method=Payment.Method.CASH, paid_at=timezone.now(), recorded_by=self.owner)
+        Payment.objects.create(booking=self.booking, amount=Decimal("100.00"), method=Payment.Method.CASH, paid_at=timezone.now(), recorded_by=self.owner)
+        for value in ("30.00", "20.00"):
+            Refund.objects.create(payment=payment, amount=Decimal(value), notes="Synthetic split refund", refunded_at=timezone.now(), recorded_by=self.owner)
+        with CaptureQueriesContext(connection) as baseline:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["metrics"]["outstanding_payments"], "550.00")
+
+        # An overpaid legacy row must contribute zero, not reduce other debts.
+        for i in range(6):
+            start = self.start + timedelta(days=1+i)
+            booking = Booking.objects.create(
+                court=self.court, guest_name="Synthetic", start_at=start,
+                end_at=start+timedelta(minutes=90), duration_minutes=90,
+                status=Booking.Status.CONFIRMED, agreed_price=Decimal("50.00"),
+            )
+            if i == 0:
+                Payment.objects.create(booking=booking, amount=Decimal("90.00"), method=Payment.Method.CASH, paid_at=timezone.now(), recorded_by=self.owner)
+        with CaptureQueriesContext(connection) as grown:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["metrics"]["outstanding_payments"], "800.00")
+        self.assertLessEqual(len(grown), len(baseline)+1)
 
     def test_cross_venue_reads_writes_and_exports_are_denied(self):
         self.auth(self.manager)
