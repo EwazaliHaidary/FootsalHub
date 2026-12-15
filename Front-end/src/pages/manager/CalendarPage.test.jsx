@@ -1,0 +1,68 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { BookingCalendarPage } from "./CalendarPage";
+import { bookingService } from "../../services/bookingService";
+import { venueService } from "../../services/venueService";
+
+vi.mock("./useVenueScope", () => ({
+  useVenueScope: () => {
+    const venue = { id: 2, name: "سالن آزمایشی", access: { booking: true } };
+    return { venue, venues: [venue], select: vi.fn(), isLoading: false };
+  },
+}));
+vi.mock("../../services/venueService", () => ({ venueService: { courts: vi.fn(), exceptions: vi.fn() } }));
+vi.mock("../../services/bookingService", () => ({ bookingService: { managed: vi.fn(), availability: vi.fn(), createManual: vi.fn() } }));
+
+const start = "2027-05-03T16:00:00+04:30";
+const slot = (price, status = "available") => ({ start_at: start, end_at: "2027-05-03T17:30:00+04:30", price, status });
+const tender = (value) => new Intl.NumberFormat("fa-AF").format(value);
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
+
+async function openBooking(){
+  venueService.courts.mockResolvedValue([{ id: 7, name: "زمین آزمایشی", schedules: [] }]);
+  venueService.exceptions.mockResolvedValue([]);
+  bookingService.managed.mockResolvedValue([]);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BookingCalendarPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /آزاد · ثبت رزرو/ }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("نام مشتری"), { target: { value: "مشتری آزمایشی" } });
+  fireEvent.change(within(dialog).getByLabelText("شماره تماس افغانستان"), { target: { value: "0791234567" } });
+  return dialog;
+}
+
+test("after a changed quote, refreshes the calendar and waits for explicit approval of the new price", async () => {
+  bookingService.availability.mockResolvedValueOnce([slot("500.00")]).mockResolvedValue([slot("700.00")]);
+  bookingService.createManual.mockRejectedValueOnce({ response: { status: 409, data: { error: { code: "booking_price_changed", message: "قیمت تغییر کرده است." } } } }).mockResolvedValue({ id: 1 });
+  const dialog = await openBooking();
+  expect(within(dialog).getByText(new RegExp(tender(500)))).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "ثبت رزرو" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(bookingService.availability).toHaveBeenCalledTimes(2));
+  expect(bookingService.createManual).toHaveBeenCalledTimes(1);
+  fireEvent.click(await screen.findByRole("button", { name: /آزاد · ثبت رزرو/ }));
+  const reopened = await screen.findByRole("dialog");
+  expect(within(reopened).getByText(new RegExp(tender(700)))).toBeInTheDocument();
+  expect(within(reopened).getByLabelText("نام مشتری")).toHaveValue("مشتری آزمایشی");
+  fireEvent.click(within(reopened).getByRole("button", { name: "ثبت رزرو" }));
+  await waitFor(() => expect(bookingService.createManual).toHaveBeenLastCalledWith(expect.objectContaining({ court_id: 7, quoted_price: "700.00", start_at: start, guest_phone: "0791234567" })));
+});
+
+test("a slot taken by another customer is disabled after a conflict", async () => {
+  bookingService.availability.mockResolvedValueOnce([slot("500.00")]).mockResolvedValue([slot("500.00", "reserved")]);
+  bookingService.createManual.mockRejectedValue({ response: { status: 409, data: { error: { code: "booking_conflict", message: "این زمان گرفته شده است." } } } });
+  const dialog = await openBooking();
+  fireEvent.click(within(dialog).getByRole("button", { name: "ثبت رزرو" }));
+  expect(await screen.findByRole("button", { name: /رزروشده/ })).toBeDisabled();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(bookingService.createManual).toHaveBeenCalledTimes(1);
+});
+
+test("shows a non-conflict rejection inside the calendar dialog", async () => {
+  bookingService.availability.mockResolvedValue([slot("500.00")]);
+  bookingService.createManual.mockRejectedValue({ response: { status: 400, data: { error: { message: "شماره معتبر نیست." } } } });
+  const dialog = await openBooking();
+  fireEvent.click(within(dialog).getByRole("button", { name: "ثبت رزرو" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent("شماره معتبر نیست.");
+  expect(bookingService.availability).toHaveBeenCalledTimes(1);
+});
