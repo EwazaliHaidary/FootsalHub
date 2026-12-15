@@ -9,11 +9,14 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const bootRequest = useRef(null);
 
   useEffect(() => {
     let active = true;
-    bootRequest.current ??= authService
+    if (bootRequest.current?.attempt !== attempt) {
+      const request = authService
       .csrf()
       .then(({ data } = {}) => {
         const renewalHint = data?.refresh_available;
@@ -24,25 +27,42 @@ export function AuthProvider({ children }) {
           throw error;
         });
       });
-    bootRequest.current
+      bootRequest.current = { attempt, request };
+    }
+    bootRequest.current.request
       .then((result) => { if (active) setUser(result); })
-      .catch(() => { if (active) setUser(null); })
+      .catch((error) => {
+        if (!active) return;
+        const status = error.response?.status;
+        setUser(null);
+        // Transport, throttling and server failures do not prove the session has ended.
+        setSessionUnavailable(!status || status === 408 || status === 429 || status >= 500);
+      })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const value = useMemo(
     () => ({
       user,
       isLoading,
-      setAuthenticatedUser: setUser,
+      sessionUnavailable,
+      retrySession: () => {
+        setSessionUnavailable(false);
+        setIsLoading(true);
+        setAttempt((previous) => previous + 1);
+      },
+      setAuthenticatedUser: (result) => {
+        setSessionUnavailable(false);
+        setUser(result);
+      },
       logout: async () => {
         await authService.logout();
         queryClient.clear();
         setUser(null);
       },
     }),
-    [user, isLoading, queryClient],
+    [user, isLoading, sessionUnavailable, queryClient],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

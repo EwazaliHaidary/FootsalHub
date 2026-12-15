@@ -1,3 +1,4 @@
+import SessionUnavailable from "./SessionUnavailable";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -6,10 +7,11 @@ export default function ProtectedRoute({
   staffOnly = false,
   superuserOnly = false,
 }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, sessionUnavailable, retrySession } = useAuth();
   const location = useLocation();
   if (isLoading)
     return <div className="route-loading">در حال بازیابی نشست امن شما…</div>;
+  if (sessionUnavailable) return <SessionUnavailable retry={retrySession} />;
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   const hasManagerAccess = user.can_manage_venues || user.is_superuser;
 
