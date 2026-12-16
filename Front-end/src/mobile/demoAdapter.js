@@ -2,11 +2,18 @@ import { AxiosError } from "axios";
 
 import { normalizeAfghanMobile } from "../utils/afghanMobile";
 
+import { readDemoStorage, writeDemoStorage } from "./demoStorage";
+
 let account;
+let revision;
+let storageReady = false;
 let signedIn = false;
 let passwordSalt;
 let passwordDigest;
-export const hasDemoAccount = () => Boolean(account);
+export const hasDemoAccount = () => {
+  try { loadStorage(); } catch { return false; }
+  return Boolean(account);
+};
 const passwordProof = async (salt, password) => {
   const material = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"],
@@ -22,11 +29,26 @@ const venues = [["kabuli", "سالون نمونهٔ کابل", "کابل", "شه
     address: "آدرس نمونه", phone_number: "", description: "نمونهٔ نمایشی زمین سرپوشیده",
     is_active: true, image_url: null,
     courts: [{ id: index + 1, name: "زمین شمارهٔ ۱", is_active: true, default_booking_duration: DURATION_MINUTES, price_90_minutes: "500.00" }] }));
-const records = [];
+let records = [];
+function loadStorage() {
+  if (storageReady) return;
+  const snapshot = readDemoStorage();
+  if (snapshot.state) {
+    account = snapshot.state.account;
+    passwordSalt = Uint8Array.from(snapshot.state.salt);
+    passwordDigest = snapshot.state.digest;
+    records = snapshot.state.records;
+  }
+  revision = snapshot.revision;
+  storageReady = true;
+}
+function persist(nextAccount, salt, digest, nextRecords) {
+  revision = writeDemoStorage(revision, { account: nextAccount, salt: Array.from(salt), digest, records: nextRecords });
+}
 const MINUTES_PER_DAY = 24 * 60;
 const OPEN_MINUTES = 6 * 60;
 const CLOSE_MINUTES = MINUTES_PER_DAY + 2 * 60;
-const ALTERNATE_RATE_START = 14 * 60;
+const ALTERNATE_RATE_START = 15 * 60;
 // Repeat the same opening-anchored example schedule daily. After-midnight slots
 // belong to the requested Kabul calendar date, as they do in the live API.
 const startMinutes = Array.from(
@@ -41,7 +63,7 @@ const available = (court, date) => startMinutes.map((minutes) => {
   const end_at = new Date(Date.parse(start_at) + DURATION_MINUTES * 60_000).toISOString();
   const status = records.some((booking) => booking.court === court && booking.start_at === start_at && booking.status !== "cancelled")
     ? "reserved" : new Date(start_at) <= new Date() ? "past" : "available";
-  const price = minutes >= OPEN_MINUTES && minutes < ALTERNATE_RATE_START ? "500.00" : "700.00";
+  const price = minutes >= OPEN_MINUTES && minutes < ALTERNATE_RATE_START ? "500.00" : "800.00";
   return { start_at, end_at, status, price, discount_percent: 0 };
 });
 
@@ -50,6 +72,8 @@ export async function demoAdapter(config) {
   const payload = typeof config.data === "string" ? JSON.parse(config.data) : config.data || {};
   const ok = (data) => ({ status: 200, statusText: "OK", data, headers: {}, config });
   const fail = (status, message) => { throw new AxiosError(message, undefined, config, undefined, { ...ok({error: {message}}), status }); };
+  const storageError = () => fail(503, "ذخیرهٔ آفلاین در دسترس نیست؛ برنامه را بسته و دوباره باز کنید.");
+  try { loadStorage(); } catch { return storageError(); }
   const unauthenticated = () => fail(401, "برای این کار وارد حساب آزمایشی شوید.");
   if (url === "/auth/csrf/") return ok({});
   if (url === "/auth/logout/") {
@@ -70,9 +94,11 @@ export async function demoAdapter(config) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const digest = await passwordProof(salt, payload.password);
     if (account) return fail(400, "حساب آزمایشی از قبل ساخته شده است؛ وارد شوید.");
+    const nextAccount = { id: 1, username: "demo", first_name: first, last_name: last, phone_number: phone };
+    try { persist(nextAccount, salt, digest, records); } catch { return storageError(); }
     passwordSalt = salt;
     passwordDigest = digest;
-    account = { id: 1, username: "demo", first_name: first, last_name: last, phone_number: phone };
+    account = nextAccount;
     signedIn = true;
     return ok({user: account});
   }
@@ -120,14 +146,19 @@ export async function demoAdapter(config) {
     const booking = { id, reference: `DEMO-${String(id).padStart(4,"0")}`, court: selected.id, venue_name: selected.name,
       court_name: selected.courts[0].name, start_at: slot.start_at, end_at: slot.end_at,
       duration_minutes: DURATION_MINUTES, status: "confirmed", agreed_price: slot.price };
-    records.push(booking);
+    const nextRecords = [...records, booking];
+    try { persist(account, passwordSalt, passwordDigest, nextRecords); } catch { return storageError(); }
+    records = nextRecords;
     return ok(booking);
   }
   const match = url.match(/^\/bookings\/(\d+)\/(status\/)?$/);
   const booking = records.find((item) => item.id === Number(match?.[1]));
   if (booking && match[2] && payload.status === "cancelled") {
-    booking.status = "cancelled";
-    return ok({...booking});
+    const cancelled = {...booking, status: "cancelled"};
+    const nextRecords = records.map((item) => item.id === booking.id ? cancelled : item);
+    try { persist(account, passwordSalt, passwordDigest, nextRecords); } catch { return storageError(); }
+    records = nextRecords;
+    return ok(cancelled);
   }
   if (booking) return ok({...booking});
   return fail(404, "این بخش در نسخهٔ نمایشی فعال نیست.");

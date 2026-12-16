@@ -19,6 +19,7 @@ import {
 } from "react-router-dom";
 import { z } from "zod";
 import { demoClient } from "../../mobile/platform";
+import { usesNativeDemoStorage } from "../../mobile/demoStorage";
 import { normalizeAfghanMobile } from "../../utils/afghanMobile";
 import { useAuth } from "../../hooks/useAuth";
 import { SaveReservationImage } from "../../components/ReservationCard";
@@ -366,7 +367,7 @@ export default function BookingPage() {
               <p><Link className="text-link" to="/register" state={authState}>ساخت حساب</Link></p>
             </div>
           ) : <form onSubmit={(event) => void handleSubmit(submit)(event)} noValidate>
-            {demoClient && <p>این رزرو فقط برای آزمایش است و با بستن اپ پاک می‌شود.</p>}
+            {demoClient && <p>{usesNativeDemoStorage() ? "این رزرو آزمایشی فقط روی همین دستگاه ذخیره می‌شود." : "این رزرو آزمایشی با بستن پیش‌نمایش پاک می‌شود."}</p>}
             <label htmlFor="customer-name">نام و تخلص</label>
             <input
               id="customer-name"

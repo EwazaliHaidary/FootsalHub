@@ -24,13 +24,13 @@ describe("offline sample rates and Kabul calendar", () => {
     ]);
     expect(at(slots, "06:00").price).toBe("500.00");
     expect(at(slots, "13:30").price).toBe("500.00");
-    expect(at(slots, "15:00").price).toBe("700.00");
-    expect(at(slots, "22:30").price).toBe("700.00");
+    expect(at(slots, "15:00").price).toBe("800.00");
+    expect(at(slots, "22:30").price).toBe("800.00");
     const midnight = at(await available(nextDate), "00:00");
     expect(midnight).toMatchObject({
       start_at: `${nextDate}T00:00:00+04:30`,
       end_at: new Date(`${nextDate}T01:30:00+04:30`).toISOString(),
-      price: "700.00",
+      price: "800.00",
     });
     for (const slot of slots) {
       expect(new Date(slot.end_at) - new Date(slot.start_at)).toBe(90 * 60_000);
@@ -47,7 +47,7 @@ describe("offline sample rates and Kabul calendar", () => {
     } });
 
     for (const [day, time, price] of [
-      [date, "13:30", "500.00"], [date, "15:00", "700.00"], [nextDate, "00:00", "700.00"],
+      [date, "13:30", "500.00"], [date, "15:00", "800.00"], [nextDate, "00:00", "800.00"],
     ]) {
       const slot = at(await available(day), time);
       expect(slot).toMatchObject({ status: "available", price });
@@ -62,6 +62,6 @@ describe("offline sample rates and Kabul calendar", () => {
       expect(at(await available(day), time).status).toBe("reserved");
     }
     const { data: history } = await demoAdapter({ method: "get", url: "/bookings/" });
-    expect(history.results.map(({ agreed_price }) => agreed_price)).toEqual(["700.00", "700.00", "500.00"]);
+    expect(history.results.map(({ agreed_price }) => agreed_price)).toEqual(["800.00", "800.00", "500.00"]);
   });
 });

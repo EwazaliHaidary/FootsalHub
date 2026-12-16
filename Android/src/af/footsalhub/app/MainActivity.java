@@ -36,6 +36,9 @@ public final class MainActivity extends Activity {
     private static final String CHANGE_SERVER = "fh-change-server";
     private static final int SAVE_FILE = 4;
     private static final String PENDING_RECEIPT = "pendingReceiptToken";
+    private static final String DEMO_READ = "fh-demo-sqlite-read-v1";
+    private static final String DEMO_WRITE = "fh-demo-sqlite-write-v1";
+    private DemoState demoState;
     private WebView web;
     private FrameLayout canvas;
     private PendingReceipt receipts;
@@ -44,6 +47,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (AppConfig.DEMO) demoState = new DemoState(this);
         receipts = new PendingReceipt(getCacheDir());
         if (state != null) receiptToken = state.getString(PENDING_RECEIPT);
         receipts.pruneExpired(System.currentTimeMillis());
@@ -122,6 +126,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         discardWebView();
+        if (demoState != null) demoState.close();
         super.onDestroy();
     }
 
@@ -151,6 +156,7 @@ public final class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
+        if (AppConfig.DEMO) web.getSettings().setBlockNetworkLoads(true);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
         web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -159,7 +165,7 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 if (request.isForMainFrame() && withinBundle(url)) return false;
-                if (request.isForMainFrame() && request.hasGesture() && "tel".equals(url.getScheme())
+                if (!AppConfig.DEMO && request.isForMainFrame() && request.hasGesture() && "tel".equals(url.getScheme())
                     && url.toString().matches("tel:[+0-9(). -]{5,30}")) {
                     try { startActivity(new Intent(Intent.ACTION_DIAL, url)); }
                     catch (android.content.ActivityNotFoundException ignored) { }
@@ -168,7 +174,7 @@ public final class MainActivity extends Activity {
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (withinBundle(request.getUrl())) return bundled(request.getUrl().getPath());
-                if (request.isForMainFrame() || (AppConfig.DEMO && sameOrigin(request.getUrl()))) return notFound();
+                if (request.isForMainFrame() || AppConfig.DEMO) return notFound();
                 return null;
             }
             @Override public void onPageFinished(WebView view, String url) {
@@ -188,6 +194,21 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean onJsPrompt(WebView view, String url, String message, String data, JsPromptResult result) {
                 if (!withinBundle(Uri.parse(url))) { result.cancel(); return true; }
+                if (DEMO_READ.equals(message) || DEMO_WRITE.equals(message)) {
+                    if (demoState == null || view != web
+                            || !url.equals(serverOrigin + ROOT + "index.html") && !url.startsWith(serverOrigin + ROOT + "index.html#")) {
+                        result.cancel();
+                        return true;
+                    }
+                    try {
+                        String response = DEMO_READ.equals(message) ? demoState.read() : demoState.write(data);
+                        if (response == null) result.cancel();
+                        else result.confirm(response);
+                    } catch (org.json.JSONException | RuntimeException ex) {
+                        result.cancel();
+                    }
+                    return true;
+                }
                 if (CHANGE_SERVER.equals(message)) {
                     if (!configurable() || receiptToken != null || view != web) {
                         result.cancel();
@@ -225,7 +246,7 @@ public final class MainActivity extends Activity {
         });
         canvas.addView(web, new FrameLayout.LayoutParams(-1, -1));
         web.requestFocus(View.FOCUS_DOWN);
-        if (state == null || web.restoreState(state) == null) web.loadUrl(serverOrigin + ROOT + "index.html");
+        if (AppConfig.DEMO || state == null || web.restoreState(state) == null) web.loadUrl(serverOrigin + ROOT + "index.html");
     }
 
     private boolean sameOrigin(Uri url) {
@@ -244,7 +265,8 @@ public final class MainActivity extends Activity {
         Map<String,String> headers = new HashMap<>();
         headers.put("X-Content-Type-Options", "nosniff");
         headers.put("Referrer-Policy", "same-origin");
-        headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+        if (AppConfig.DEMO) headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+        else headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
         try {
             return new WebResourceResponse(mime, mime.startsWith("image/") ? null : "UTF-8", 200, "OK", headers, getAssets().open(name));
         } catch (IOException e) { return notFound(); }

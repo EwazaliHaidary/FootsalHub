@@ -103,6 +103,11 @@ jobs:
             apk="Android/build/FootsalHub-$variant.apk"
             "$tools/apksigner" verify "$apk"
             badging=$("$tools/aapt2" dump badging "$apk")
-            grep -Fq "package: name='af.footsalhub.$variant' versionCode=" <<< "$badging"
+            package="af.footsalhub.$variant"
+            if [[ "$variant" == demo ]]; then
+              package="af.footsalhub.offlinedemo"
+              if grep -Fq android.permission.INTERNET <<< "$badging"; then exit 1; fi
+            fi
+            grep -Fq "package: name='$package' versionCode=" <<< "$badging"
             grep -Fxq "minSdkVersion:'26'" <<< "$badging"
           done

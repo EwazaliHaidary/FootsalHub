@@ -46,13 +46,16 @@ printf 'package af.footsalhub.app; final class AppConfig { static final String O
 manifest_package="af.footsalhub.app"
 manifest_label="فوتسال هاب"
 if [[ "$variant" == demo ]]; then
-  manifest_package="af.footsalhub.demo"
-  manifest_label="فوتسال هاب نمایشی"
+  manifest_package="af.footsalhub.offlinedemo"
+  manifest_label="فوتسال هاب آفلاین آزمایشی"
 elif [[ "$variant" == connect ]]; then
   manifest_package="af.footsalhub.connect"
   manifest_label="فوتسال هاب متصل"
 fi
 sed "s/android:label=\"فوتسال هاب\"/android:label=\"$manifest_label\"/" AndroidManifest.xml > "$tmp/AndroidManifest.xml"
+if [[ "$demo" == 1 ]]; then
+  sed -i '/android.permission.INTERNET/d; s/android:versionCode="6" android:versionName="0.4.2"/android:versionCode="7" android:versionName="0.5.0"/' "$tmp/AndroidManifest.xml"
+fi
 "$tools/aapt2" link --rename-manifest-package "$manifest_package" -I "$jar" --manifest "$tmp/AndroidManifest.xml" -A "$tmp/assets" -o "$tmp/app.apk" "$tmp/resources.zip"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$jar" -d "$tmp/classes" "$tmp/AppConfig.java" src/af/footsalhub/app/*.java
 "$tools/d8" --lib "$jar" --min-api 26 --output "$tmp/dex" "$tmp"/classes/af/footsalhub/app/*.class
