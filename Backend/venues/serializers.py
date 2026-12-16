@@ -247,6 +247,7 @@ class VenueMembershipSerializer(serializers.ModelSerializer):
             "username",
             "email",
             "role",
+            "is_primary_manager",
             "is_active",
             "can_view_finances",
             "can_record_payments",
@@ -259,6 +260,7 @@ class VenueMembershipSerializer(serializers.ModelSerializer):
             "user_id",
             "username",
             "email",
+            "is_primary_manager",
             "created_at",
         )
 

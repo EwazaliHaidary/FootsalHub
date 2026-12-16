@@ -434,12 +434,15 @@ class MembershipListCreateAPIView(generics.ListCreateAPIView):
         role = serializer.validated_data["role"]
         if not can_manage_memberships(self.request.user, venue, role):
             raise PermissionDenied()
-        existing = VenueMembership.objects.filter(venue=venue, user=serializer.validated_data["user_identifier"]).first()
-        if existing and (existing.role == VenueMembership.Role.OWNER or existing.user_id == request.user.id) and not request.user.is_superuser:
-            raise PermissionDenied("تغییر این عضویت مجاز نیست.")
-
         try:
             with transaction.atomic():
+                existing = VenueMembership.objects.select_for_update().filter(
+                    venue=venue, user=serializer.validated_data["user_identifier"],
+                ).first()
+                if existing and existing.is_primary_manager:
+                    raise PermissionDenied("تغییر مدیر اصلی فقط از پنل مدیریت پلتفرم ممکن است.")
+                if existing and (existing.role == VenueMembership.Role.OWNER or existing.user_id == request.user.id) and not request.user.is_superuser:
+                    raise PermissionDenied("تغییر این عضویت مجاز نیست.")
                 membership, _ = VenueMembership.objects.update_or_create(
                     venue=venue,
                     user=serializer.validated_data["user_identifier"],
@@ -473,17 +476,16 @@ class MembershipDetailAPIView(generics.RetrieveUpdateAPIView):
         return membership
 
     def perform_update(self, serializer):
-        membership = serializer.instance
-        if (membership.role == VenueMembership.Role.OWNER or membership.user_id == self.request.user.id) and not self.request.user.is_superuser:
-            raise PermissionDenied("تغییر این عضویت مجاز نیست.")
-        new_role = serializer.validated_data.get("role", membership.role)
-        if not can_manage_memberships(
-            self.request.user,
-            membership.venue,
-            new_role,
-        ):
-            raise PermissionDenied()
         with transaction.atomic():
+            membership = VenueMembership.objects.select_for_update().get(pk=serializer.instance.pk)
+            if membership.is_primary_manager:
+                raise PermissionDenied("تغییر مدیر اصلی فقط از پنل مدیریت پلتفرم ممکن است.")
+            if (membership.role == VenueMembership.Role.OWNER or membership.user_id == self.request.user.id) and not self.request.user.is_superuser:
+                raise PermissionDenied("تغییر این عضویت مجاز نیست.")
+            new_role = serializer.validated_data.get("role", membership.role)
+            if not can_manage_memberships(self.request.user, membership.venue, new_role):
+                raise PermissionDenied()
+            serializer.instance = membership
             updated = serializer.save()
             audit(updated.venue, self.request.user, "membership_changed", updated, {"role": updated.role, "active": updated.is_active, "finance": updated.can_view_finances, "payments": updated.can_record_payments, "cancel": updated.can_cancel_bookings})
 

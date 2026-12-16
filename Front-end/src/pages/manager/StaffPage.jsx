@@ -49,6 +49,11 @@ function VenueStaff({ scope }) {
 }
 
 function StaffRow({ member, save, disabled }) {
+  if (member.is_primary_manager) return <tr>
+    <td><strong>{member.username}</strong><br /><small>{member.email}</small></td>
+    <td>مدیر اصلی سالن<br /><small>تغییر فقط از پنل پلتفرم</small></td>
+    <td>دارد</td><td>دارد</td><td>دارد</td><td>فعال</td>
+  </tr>;
   const protectedRow = member.role === "owner";
   return <tr><td><strong>{member.username}</strong><br /><small>{member.email}</small></td><td><select value={member.role} disabled={disabled || protectedRow} onChange={(event) => save({ role: event.target.value })}>{Object.entries(roles).filter(([key]) => key !== "owner" || protectedRow).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></td>{[["can_view_finances", "مشاهدهٔ مالی"], ["can_record_payments", "ثبت پرداخت"], ["can_cancel_bookings", "لغو رزرو"]].map(([key, label]) => <td key={key}><input type="checkbox" aria-label={`${label} ${member.username}`} checked={member[key]} disabled={disabled || protectedRow} onChange={(event) => save({ [key]: event.target.checked })} /></td>)}<td><input type="checkbox" aria-label={`فعال ${member.username}`} checked={member.is_active} disabled={disabled || protectedRow} onChange={(event) => save({ is_active: event.target.checked })} /></td></tr>;
 }

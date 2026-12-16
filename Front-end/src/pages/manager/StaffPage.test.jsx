@@ -8,9 +8,9 @@ vi.mock("../../services/venueService", () => ({ venueService: {
   managed: vi.fn(), memberships: vi.fn(), createStaff: vi.fn(), updateMembership: vi.fn(),
 } }));
 const clients = [];
-function mount() {
+function mount(members = []) {
   venueService.managed.mockResolvedValue([{ id: 1, name: "سالن الف", access: { staff: true } }, { id: 2, name: "سالن ب", access: { staff: true } }]);
-  venueService.memberships.mockResolvedValue([]);
+  venueService.memberships.mockResolvedValue(members);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
   render(<QueryClientProvider client={client}><StaffPage /></QueryClientProvider>);
@@ -55,4 +55,12 @@ test("offline creation isn't replayed, retains nonsecret draft and clears the te
   expect(screen.getByLabelText("رمز عبور ابتدایی")).toHaveValue("");
   await act(async () => { onlineManager.setOnline(true); });
   expect(venueService.createStaff).toHaveBeenCalledTimes(1);
+});
+
+test("a primary manager row is labeled and cannot be edited by the venue owner", async () => {
+  mount([{ id: 3, username: "primary-manager", role: "manager", is_primary_manager: true, is_active: true }]);
+  const row = (await screen.findByText("مدیر اصلی سالن")).closest("tr");
+  expect(row).toHaveTextContent("تغییر فقط از پنل پلتفرم");
+  expect(row.querySelector("input, select, button")).toBeNull();
+  expect(venueService.updateMembership).not.toHaveBeenCalled();
 });

@@ -20,6 +20,7 @@ def can(user, venue, capability):
     role = member.role
     owner = role == VenueMembership.Role.OWNER
     manager = role == VenueMembership.Role.MANAGER
+    primary = manager and member.is_primary_manager
     finance = role == VenueMembership.Role.FINANCE_MANAGER
     receptionist = role == VenueMembership.Role.RECEPTIONIST
     if capability == "view":
@@ -27,7 +28,7 @@ def can(user, venue, capability):
     if capability in {"operations", "court", "schedule", "customer", "announcement"}:
         return owner or manager
     if capability == "settings":
-        return owner
+        return owner or primary
     if capability == "staff":
         return owner
     if capability == "booking":
@@ -35,11 +36,11 @@ def can(user, venue, capability):
     if capability == "cancel":
         return owner or manager or member.can_cancel_bookings
     if capability == "finance_view":
-        return owner or finance or member.can_view_finances
+        return owner or primary or finance or member.can_view_finances
     if capability == "payment":
-        return owner or finance or member.can_record_payments
+        return owner or primary or finance or member.can_record_payments
     if capability == "expense":
-        return owner or finance
+        return owner or primary or finance
     if capability == "report":
         return owner or manager or finance
     return False

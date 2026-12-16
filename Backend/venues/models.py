@@ -72,6 +72,11 @@ class VenueMembership(models.Model):
         default=Role.MANAGER,
     )
     is_active = models.BooleanField(default=True)
+    is_primary_manager = models.BooleanField(
+        "مدیر اصلی سالن",
+        default=False,
+        help_text="هر سالن فقط یک مدیر اصلیِ فعال دارد. این دسترسی شامل تنظیمات و امور مالی همین سالن است.",
+    )
     can_view_finances = models.BooleanField(default=False)
     can_record_payments = models.BooleanField(default=False)
     can_cancel_bookings = models.BooleanField(default=False)
@@ -80,6 +85,18 @@ class VenueMembership(models.Model):
     class Meta:
         db_table = "venue_memberships"
         unique_together = ("venue", "user")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["venue"], condition=models.Q(is_primary_manager=True),
+                name="venue_one_primary_manager",
+                violation_error_message="این سالن از قبل مدیر اصلی دارد.",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_primary_manager=False) | models.Q(role="manager", is_active=True),
+                name="venue_primary_manager_is_active_manager",
+                violation_error_message="مدیر اصلی باید عضویت فعال با نقش Manager داشته باشد.",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user.username} - {self.venue.name} ({self.role})"
