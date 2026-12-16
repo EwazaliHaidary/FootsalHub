@@ -1,3 +1,4 @@
+import VenuePhoto from "../../components/VenuePhoto";
 import { ArrowLeft, Clock3, MapPin, Phone } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import VenueAnnouncementList from "../../components/VenueAnnouncementList";
@@ -23,11 +24,7 @@ export default function VenueDetailsPage() {
       </Link>
       <section className="venue-detail-hero">
         <div className="detail-hero-image">
-          {venue.image ? (
-            <img src={venue.image} alt={venue.name} />
-          ) : (
-            <div className="venue-image-placeholder">فوتسال هاب</div>
-          )}
+          <VenuePhoto src={venue.image} name={venue.name} />
         </div>
         <div className="detail-hero-copy">
           <p className="eyebrow">سالن فوتسال</p>

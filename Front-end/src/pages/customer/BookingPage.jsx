@@ -35,6 +35,11 @@ function validBookingDate(value, today) {
   const day = new Date(`${value}T12:00:00Z`);
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
 }
+const quotedPriceLabel = (value) =>
+  value != null && value !== "" && Number.isFinite(Number(value))
+    ? `${Number(value).toLocaleString("fa-AF")} افغانی`
+    : "قیمت در دسترس نیست";
+
 const dateLabel = (value) =>
   value ? solarLabel(value) : "تاریخ را انتخاب کنید";
 const timeLabel = (value) =>
@@ -304,6 +309,7 @@ export default function BookingPage() {
                                 ? "رزرو شده"
                                 : "زمان گذشته"}
                         </small>
+                        {item.status === "available" && <small className="slot-price">{quotedPriceLabel(item.price)}</small>}
                       </button>
                     ))}
                   </div>
@@ -343,7 +349,7 @@ export default function BookingPage() {
             <span>{slot ? "قیمت نهایی ۹۰ دقیقه" : "قیمت پایهٔ ۹۰ دقیقه"}</span>
             <strong>
               {court
-                ? `${Number(slot?.price ?? court.price_90_minutes).toLocaleString("fa-AF")} افغانی`
+                ? quotedPriceLabel(slot ? slot.price : court.price_90_minutes)
                 : "—"}
               {slot?.discount_percent > 0 && (
                 <small> · {slot.discount_percent.toLocaleString("fa-AF")}٪ تخفیف</small>

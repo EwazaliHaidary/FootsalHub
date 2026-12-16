@@ -20,7 +20,7 @@ const DURATION_MINUTES = 90;
 const venues = [["kabuli", "سالون نمونهٔ کابل", "کابل", "شهر نو"], ["parwan", "سالون نمونهٔ پروان", "پروان", "چاریکار"], ["herat", "سالون نمونهٔ هرات", "هرات", "مرکز شهر"]]
   .map(([slug, name, province, city], index) => ({ id: index + 1, slug, name, province, city, district: "",
     address: "آدرس نمونه", phone_number: "", description: "نمونهٔ نمایشی زمین سرپوشیده",
-    is_active: true, image_url: `${import.meta.env.BASE_URL}futsal-hero.webp`,
+    is_active: true, image_url: null,
     courts: [{ id: index + 1, name: "زمین شمارهٔ ۱", is_active: true, default_booking_duration: DURATION_MINUTES, price_90_minutes: "500.00" }] }));
 const records = [];
 const MINUTES_PER_DAY = 24 * 60;

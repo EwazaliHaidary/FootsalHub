@@ -27,3 +27,5 @@
 :root[data-fh-theme] {
   scroll-padding-block: 84px 108px;
 }
+
+.slot-choice .slot-price { color: inherit; font-weight: 700; }

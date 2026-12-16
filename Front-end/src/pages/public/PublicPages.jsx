@@ -1,3 +1,4 @@
+import VenuePhoto from "../../components/VenuePhoto";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Clock3, MapPin, Phone, Search } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -8,7 +9,7 @@ function VenueCard({ venue }) {
   const place = [venue.district, venue.city, venue.province].filter(Boolean).join("، ");
   return <article className="venue-card">
     <div className="venue-image">
-      {venue.image ? <img src={venue.image} alt={venue.name} loading="lazy" /> : <div className="venue-image-placeholder" aria-label="تصویر سالن موجود نیست">فوتسال هاب</div>}
+      <VenuePhoto src={venue.image} name={venue.name} loading="lazy" />
     </div>
     <div className="venue-card-body">
       <h3>{venue.name}</h3>

@@ -69,7 +69,7 @@ test("booking retry recovers the same date and current price without creating a 
   expect(await screen.findByRole("alert")).toHaveTextContent("معلومات سالن دریافت نشد");
   expect(bookingService.availability).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
-  expect(await screen.findByText(/۷۰۰ افغانی/)).toBeVisible();
+  expect(await screen.findByRole("button", { name: /۷۰۰ افغانی/ })).toBeVisible();
   expect(bookingService.availability).toHaveBeenCalledWith(2, day);
   expect(bookingService.create).not.toHaveBeenCalled();
 });

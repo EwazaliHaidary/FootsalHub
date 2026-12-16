@@ -1,3 +1,4 @@
+import VenuePhoto from "../../components/VenuePhoto";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
@@ -363,6 +364,7 @@ export function VenueManagementPage() {
   const save = useMutation({
     mutationFn: ({ id, payload }) => venueService.updateManaged(id, payload),
     onSuccess: () => {
+      for (const key of ["venues", "featured-venues", "venue"]) client.invalidateQueries({ queryKey: [key] });
       client.invalidateQueries({ queryKey: ["managed-venues"] });
       setDraft(null);
       setImageFile(null);
@@ -428,11 +430,7 @@ export function VenueManagementPage() {
 
       <div className="venue-admin-grid">
         <section className="dashboard-card venue-preview">
-          {venue.image_url ? (
-            <img src={venue.image_url} alt={venue.name} />
-          ) : (
-            <div className="venue-image-placeholder">FutsalHub</div>
-          )}
+          <VenuePhoto src={venue.image_url} name={venue.name} />
           <div>
             <StatusPill status={venue.is_active ? "active" : "inactive"}>
               {venue.is_active ? "فعال برای مشتریان" : "پنهان از مشتریان"}
@@ -442,7 +440,7 @@ export function VenueManagementPage() {
           </div>
         </section>
 
-        <form className="dashboard-card venue-form" onSubmit={saveVenue}>
+        <form key={venue.id} className="dashboard-card venue-form" onSubmit={saveVenue}>
           <div className="card-heading">
             <div>
               <p className="eyebrow">معلومات اصلی</p>

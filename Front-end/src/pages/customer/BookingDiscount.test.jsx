@@ -43,7 +43,7 @@ test("booking sends the selected sale price and requires re-selection if it chan
 
   const chooseSlot = () => screen.findByRole("button", { name: /۲۰:۰۰.*خالی/ });
   fireEvent.click(await chooseSlot());
-  expect(screen.getByText(/۹۰۰ افغانی/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /۹۰۰ افغانی/ })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("نام و تخلص"), { target: { value: "Fixture Customer" } });
   fireEvent.change(screen.getByLabelText("شماره تماس"), { target: { value: "0791234562" } });
   const submit = screen.getByRole("button", { name: "ثبت رزرو" });
@@ -53,7 +53,7 @@ test("booking sends the selected sale price and requires re-selection if it chan
   expect(submit).toBeDisabled();
   await waitFor(() => expect(bookingService.availability).toHaveBeenCalledTimes(2));
   fireEvent.click(await chooseSlot());
-  expect(await screen.findByText(/۸۵۰ افغانی/)).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /۸۵۰ افغانی/ })).toBeInTheDocument();
 });
 
 function LoginDestination() {
@@ -103,7 +103,7 @@ test.each(["available", "reserved"])("post-auth selection reflects the current %
   bookingService.availability.mockResolvedValue([{ ...resumedSlot, status }]);
   renderBooking(`${entry}&start=${encodeURIComponent(resumedSlot.start_at)}`);
   if (status === "available") {
-    expect(await screen.findByText(/۸۵۰ افغانی/)).toBeVisible();
+    expect(await screen.findByRole("button", { name: /۸۵۰ افغانی/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
   } else {
     expect(await screen.findByText("زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.")).toBeVisible();
@@ -197,4 +197,20 @@ test("a slow booking keeps the court, date and slot fixed until the server answe
   expect(screen.getByLabelText("نام و تخلص")).toHaveValue("Fixture Customer");
   expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
   expect(bookingService.create).toHaveBeenCalledTimes(1);
+});
+
+test("every available time shows its own quoted price before selection", async () => {
+  useAuth.mockReturnValue({ user: null });
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([
+    { ...resumedSlot, status: "available", price: "500.00" },
+    { ...resumedSlot, start_at: "2030-01-02T17:00:00Z", end_at: "2030-01-02T18:30:00Z", status: "available", price: "800.00" },
+    { ...resumedSlot, start_at: "2030-01-02T18:30:00Z", end_at: "2030-01-02T20:00:00Z", status: "reserved", price: "999.00" },
+  ]);
+  renderBooking(entry);
+  expect(await screen.findByRole("button", { name: /۲۰:۰۰.*۵۰۰ افغانی/ })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: /۲۱:۳۰.*۸۰۰ افغانی/ })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: /رزرو شده/ })).toBeDisabled();
+  expect(screen.queryByText(/۹۹۹ افغانی/)).not.toBeInTheDocument();
+  expect(bookingService.create).not.toHaveBeenCalled();
 });
