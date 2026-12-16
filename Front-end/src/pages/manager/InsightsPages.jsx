@@ -13,6 +13,7 @@ import {
 } from "../../utils/managementLabels";
 import { Notice, ScopeHeader, SolarDateInput } from "./Scope";
 import { useVenueScope } from "./useVenueScope";
+import CashTrend from "./CashTrend";
 
 const afn = (value) => `${Number(value || 0).toLocaleString("fa-AF")} افغانی`;
 
@@ -157,7 +158,7 @@ export function ReportsPage() {
   const params = { start, end, ...(court ? { court } : {}) };
   const report = useQuery({
     queryKey: ["venue-report", scope.venue?.id, start, end, court],
-    queryFn: () => managementService.report(scope.venue.id, params),
+    queryFn: () => managementService.report(scope.venue.id, court ? params : { ...params, cash_days: "1" }),
     enabled: Boolean(scope.venue?.access.report),
   });
   const courts = useQuery({
@@ -275,6 +276,7 @@ export function ReportsPage() {
                 </>
               )}
             </div>
+            {!court && data.finance && Array.isArray(data.cash_days) && <CashTrend days={data.cash_days} />}
             {court && data.finance && <p className="muted">هزینه‌های مشترک سالن و نتیجهٔ نقدی خالص فقط در نمای همهٔ زمین‌ها نمایش داده می‌شوند.</p>}
             <div className="dashboard-grid-two">
               <section className="dashboard-card">

@@ -23,6 +23,10 @@ vi.mock("../../services/managementService", () => ({
         received_payments: "300", refunds: "50", outstanding_balances: "650",
         ...(params.court ? {} : { expenses: "80", net_cash_result: "870" }),
       },
+      cash_days: [
+        { date: "2026-03-20", received_payments: "120.25", refunds: "0.00", expenses: "0.00", net_cash_result: "120.25" },
+        { date: "2026-03-21", received_payments: "0.00", refunds: "40.10", expenses: "80.09", net_cash_result: "-120.19" },
+      ],
       by_day: {}, by_court: {}, by_status: {}, by_source: {}, peak_hours: {},
     })),
   },
@@ -56,7 +60,24 @@ test("switching venues does not send the old venue's court in the report request
   fireEvent.change(screen.getByRole("combobox", { name: "انتخاب سالن" }), { target: { value: "2" } });
   await screen.findByRole("option", { name: "زمین دوم" });
   await waitFor(() => expect(managementService.report).toHaveBeenLastCalledWith(2, {
-    start: expect.any(String), end: expect.any(String),
+    start: expect.any(String), end: expect.any(String), cash_days: "1",
   }));
   expect(screen.getByRole("combobox", { name: "زمین" })).toHaveValue("");
+});
+
+test("cash chart groups across the Solar Hijri year boundary and preserves losses", async () => {
+  mount();
+  const group = await screen.findByRole("combobox", { name: "گروه‌بندی گزارش نقدی" });
+  expect(screen.getByRole("heading", { name: "حوت 1404" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "حمل 1405" })).toBeInTheDocument();
+  fireEvent.change(group, { target: { value: "day" } });
+  expect(screen.getByRole("heading", { name: "29 حوت 1404" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "1 حمل 1405" })).toBeInTheDocument();
+  expect(screen.getByText("−۱۲۰٫۱۹ افغانی")).toBeInTheDocument();
+  fireEvent.change(group, { target: { value: "year" } });
+  expect(screen.getByRole("heading", { name: "1404" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "1405" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "زمین" }), { target: { value: "11" } });
+  await screen.findByText(/هزینه‌های مشترک سالن/);
+  expect(screen.queryByRole("heading", { name: "نمودار جریان نقدی" })).not.toBeInTheDocument();
 });

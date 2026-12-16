@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
-from django.db.models.functions import Coalesce, Greatest
+from django.db.models.functions import Coalesce, Greatest, TruncDate
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -205,6 +205,29 @@ class DashboardAPIView(APIView):
         return Response({"metrics": metrics, "recent_bookings": [{"id": b.id, "name": b.guest_name or (b.customer.username if b.customer_id else ""), "court": b.court.name, "start_at": b.start_at, "status": b.status} for b in recent]})
 
 
+def cash_days(received, refunds, expenses):
+    """Group actual cash movements (never reservation dates) by Kabul business day."""
+    by_date = defaultdict(dict)
+    for name, entries in (
+        ("received_payments", received.annotate(day=TruncDate("paid_at"))),
+        ("refunds", refunds.annotate(day=TruncDate("refunded_at"))),
+        ("expenses", expenses.annotate(day=F("expense_date"))),
+    ):
+        for row in entries.order_by().values("day").annotate(total=Sum("amount")):
+            by_date[row["day"]][name] = row["total"]
+    result = []
+    for day, movements in sorted(by_date.items()):
+        gross = movements.get("received_payments", ZERO)
+        returned = movements.get("refunds", ZERO)
+        spent = movements.get("expenses", ZERO)
+        result.append({
+            "date": day.isoformat(), "received_payments": amount(gross),
+            "refunds": amount(returned), "expenses": amount(spent),
+            "net_cash_result": amount(gross - returned - spent),
+        })
+    return result
+
+
 class ReportAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -266,6 +289,8 @@ class ReportAPIView(APIView):
                 expense_total = expenses.aggregate(total=Sum("amount"))["total"] or ZERO
                 finance.update(expenses=amount(expense_total),
                                net_cash_result=amount(received_total - refund_total - expense_total))
+                if request.query_params.get("cash_days") == "1":
+                    result["cash_days"] = cash_days(received, refunds, expenses)
             result["finance"] = finance
         if request.query_params.get("export") == "xlsx":
             financial = can(request.user, venue, "finance_view")

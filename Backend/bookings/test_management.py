@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from io import BytesIO
 from zipfile import ZipFile
@@ -219,6 +219,41 @@ class TenantManagementTests(TestCase):
             "net_cash_result": "870.00", "outstanding_balances": "1150.00",
         })
         self.assertEqual(self.client.get(endpoint, {**params, "court": self.other_court.id}).status_code, 400)
+
+    def test_cash_days_use_kabul_movement_day_and_do_not_expose_other_venues(self):
+        self.auth(self.finance)
+        first = timezone.make_aware(datetime(2026, 3, 20, 23, 59))
+        second = first + timedelta(minutes=2)
+        payment = Payment.objects.create(
+            booking=self.booking, amount=Decimal("120.25"), method="cash",
+            paid_at=first, recorded_by=self.finance,
+        )
+        Payment.objects.create(
+            booking=self.other_booking, amount=Decimal("700.00"), method="cash",
+            paid_at=second, recorded_by=self.finance,
+        )
+        Refund.objects.create(
+            payment=payment, amount=Decimal("40.10"), refunded_at=second,
+            notes="Synthetic fixture", recorded_by=self.finance,
+        )
+        Expense.objects.create(
+            venue=self.venue, title="Synthetic", category="services", amount=Decimal("80.09"),
+            expense_date=date(2026, 3, 21), recorded_by=self.finance,
+        )
+        endpoint = f"/api/bookings/manage/venues/{self.venue.id}/reports/"
+        params = {"start": "2026-03-20", "end": "2026-03-21", "cash_days": "1"}
+        response = self.client.get(endpoint, params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["cash_days"], [
+            {"date": "2026-03-20", "received_payments": "120.25", "refunds": "0.00",
+             "expenses": "0.00", "net_cash_result": "120.25"},
+            {"date": "2026-03-21", "received_payments": "0.00", "refunds": "40.10",
+             "expenses": "80.09", "net_cash_result": "-120.19"},
+        ])
+        self.assertEqual(response.data["finance"]["net_cash_result"], "0.06")
+        self.assertNotIn("cash_days", self.client.get(endpoint, {**params, "court": self.court.id}).data)
+        self.auth(self.receptionist)
+        self.assertNotIn("cash_days", self.client.get(endpoint, params).data)
 
     def test_schedule_change_with_confirmed_booking_returns_conflict(self):
         self.auth(self.manager)
