@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AnnouncementsPage from "./AnnouncementsPage";
 import VenueAnnouncementList from "../../components/VenueAnnouncementList";
 import { announcementService } from "../../services/announcementService";
@@ -17,7 +17,7 @@ vi.mock("../../services/announcementService", () => ({
 }));
 
 const mount = (element) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{element}</QueryClientProvider>);
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); onlineManager.setOnline(true); vi.resetAllMocks(); });
 
 test("manager creates a draft for the selected venue then publishes it", async () => {
   let current;
@@ -45,4 +45,35 @@ test("public announcements render message body as text only", async () => {
   expect(await screen.findByText("<strong>متن ساده</strong>")).toBeInTheDocument();
   expect(view.container.querySelector("strong")).toBeNull();
   expect(announcementService.publicList).toHaveBeenCalledWith("kabul", 1);
+});
+
+test("an interrupted publication keeps the draft and never resends on reconnect", async () => {
+  announcementService.managedList.mockResolvedValue({ results: [] });
+  announcementService.save.mockRejectedValue(new Error("Offline"));
+  mount(<AnnouncementsPage />);
+  await screen.findByText("هنوز اعلامیه‌ای نیست.");
+  fireEvent.change(screen.getByLabelText("عنوان"), { target: { value: "پیام نمونه" } });
+  fireEvent.change(screen.getByLabelText("متن اعلامیه"), { target: { value: "فقط آزمون محلی" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  onlineManager.setOnline(false);
+  fireEvent.click(screen.getByRole("button", { name: "ذخیرهٔ اعلامیه" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("ذخیرهٔ اعلامیه تأیید نشد");
+  expect(screen.getByLabelText("عنوان")).toHaveValue("پیام نمونه");
+  expect(screen.getByRole("checkbox")).toBeChecked();
+  await act(async () => { onlineManager.setOnline(true); });
+  await waitFor(() => expect(announcementService.managedList).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+  await waitFor(() => expect(announcementService.managedList).toHaveBeenCalledTimes(3));
+  expect(announcementService.save).toHaveBeenCalledTimes(1);
+});
+
+test("a failed public announcement request is not presented as an empty list", async () => {
+  onlineManager.setOnline(false);
+  announcementService.publicList.mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValue({ results: [{ id: 9, title: "پیام نمونه", body: "اعلامیهٔ ساختگی" }] });
+  mount(<VenueAnnouncementList slug="kabul" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("اعلامیه‌ها بارگیری نشدند");
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+  expect(await screen.findByText("اعلامیهٔ ساختگی")).toBeVisible();
+  expect(announcementService.publicList.mock.calls).toEqual([["kabul", 1], ["kabul", 1]]);
 });

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AnnouncementPages } from "../../components/VenueAnnouncementList";
 import { useAuth } from "../../hooks/useAuth";
@@ -30,9 +30,16 @@ function AnnouncementEditor({ venue, userId }) {
   const list = useQuery({
     queryKey: [...managerPrefix, page],
     queryFn: () => announcementService.managedList(venue.id, page),
+    networkMode: "always",
+    retry: false,
+    refetchOnReconnect: "always",
   });
+  const saving = useRef(false);
   const save = useMutation({
-    mutationFn: () => announcementService.save(venue.id, editing, fields),
+    mutationFn: ({ id, draft }) => announcementService.save(venue.id, id, draft),
+    networkMode: "always",
+    retry: false,
+    onSettled: () => { saving.current = false; },
     onSuccess: () => {
       setEditing(null);
       setFields(blank());
@@ -43,6 +50,11 @@ function AnnouncementEditor({ venue, userId }) {
   });
   const field = (name, value) => setFields((previous) => ({ ...previous, [name]: value }));
   const dateError = fields.ends_on < fields.starts_on;
+  const uncertainSave = save.isError && !save.error.response;
+  const refresh = () => {
+    if (uncertainSave && page !== 1) setPage(1);
+    else void list.refetch();
+  };
   const choose = (item) => {
     save.reset();
     setEditing(item?.id ?? null);
@@ -53,19 +65,24 @@ function AnnouncementEditor({ venue, userId }) {
   return <>
     <form className="dashboard-card venue-form" onSubmit={(event) => {
       event.preventDefault();
-      if (!dateError && !save.isPending) save.mutate();
+      if (dateError || saving.current || save.isPending) return;
+      saving.current = true;
+      save.mutate({ id: editing, draft: fields });
     }}>
       <h3>{editing ? "ویرایش اعلامیه" : "اعلامیهٔ تازه"}</h3>
-      <label>عنوان<input required maxLength={120} value={fields.title} onChange={(event) => field("title", event.target.value)} /></label>
-      <label>متن اعلامیه<textarea required rows={4} maxLength={1200} value={fields.body} onChange={(event) => field("body", event.target.value)} /></label>
+      <label>عنوان<input disabled={save.isPending} required maxLength={120} value={fields.title} onChange={(event) => field("title", event.target.value)} /></label>
+      <label>متن اعلامیه<textarea disabled={save.isPending} required rows={4} maxLength={1200} value={fields.body} onChange={(event) => field("body", event.target.value)} /></label>
       <div className="form-grid">
-        <SolarDateInput label="روز آغاز" value={fields.starts_on} onChange={(value) => field("starts_on", value)} />
-        <SolarDateInput label="آخرین روز نمایش" value={fields.ends_on} onChange={(value) => field("ends_on", value)} />
+        <SolarDateInput disabled={save.isPending} label="روز آغاز" value={fields.starts_on} onChange={(value) => field("starts_on", value)} />
+        <SolarDateInput disabled={save.isPending} label="آخرین روز نمایش" value={fields.ends_on} onChange={(value) => field("ends_on", value)} />
       </div>
-      <label className="checkbox-label"><input type="checkbox" checked={fields.is_published} onChange={(event) => field("is_published", event.target.checked)} /> در صفحهٔ عمومی سالن نشان بده</label>
+      <label className="checkbox-label"><input type="checkbox" disabled={save.isPending} checked={fields.is_published} onChange={(event) => field("is_published", event.target.checked)} /> در صفحهٔ عمومی سالن نشان بده</label>
       <p className="muted">فقط در بازهٔ تعیین‌شده به وقت کابل، شامل روز پایان، نمایش داده می‌شود.</p>
       {dateError && <p role="alert" className="form-error">روز پایان نباید پیش از روز آغاز باشد.</p>}
-      <Notice error={save.error} success={save.isSuccess ? "اعلامیه ذخیره شد." : null} />
+      {uncertainSave && <p role="alert" className="form-error">
+        ذخیرهٔ اعلامیه تأیید نشد. پیش از ارسال دوباره، فهرست اعلامیه‌ها را تازه کنید و بررسی کنید.
+      </p>}
+      <Notice error={save.error?.response ? save.error : null} success={save.isSuccess ? "اعلامیه ذخیره شد." : null} />
       <div className="dashboard-actions">
         <button type="submit" className="button button-primary" disabled={dateError || save.isPending}>ذخیرهٔ اعلامیه</button>
         {editing && <button type="button" className="button button-outline" disabled={save.isPending} onClick={() => choose(null)}>انصراف از ویرایش</button>}
@@ -75,6 +92,7 @@ function AnnouncementEditor({ venue, userId }) {
       <h3>فهرست اعلامیه‌ها</h3>
       {list.isPending && <p role="status">در حال دریافت…</p>}
       <Notice error={list.error} />
+      {(list.isError || uncertainSave) && <button type="button" className="button button-outline" onClick={refresh}>تلاش دوباره</button>}
       {list.isSuccess && !list.data.results.length && <p>هنوز اعلامیه‌ای نیست.</p>}
       <div className="court-list">
         {list.data?.results.map((item) => <article className="court-card announcement-copy" key={item.id}>

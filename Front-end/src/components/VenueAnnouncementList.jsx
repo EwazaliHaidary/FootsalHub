@@ -17,14 +17,20 @@ export default function VenueAnnouncementList({ slug }) {
     queryKey: ["public-announcements", slug, page],
     queryFn: () => announcementService.publicList(slug, page),
     staleTime: 0,
+    networkMode: "always",
+    retry: false,
+    refetchOnReconnect: "always",
   });
-  const rows = query.data?.results || [];
-  if (!rows.length && page === 1) return null;
+  const rows = query.isError ? [] : query.data?.results || [];
+  if (query.isSuccess && !rows.length && page === 1) return null;
   return (
     <section className="detail-section" aria-labelledby="venue-announcements-heading" dir="rtl">
       <h2 id="venue-announcements-heading">اعلامیه‌های سالن</h2>
       {query.isFetching && !rows.length && <p role="status">در حال دریافت اعلامیه‌ها…</p>}
-      {query.isError && <p role="alert">اعلامیه‌ها بارگیری نشدند.</p>}
+      {query.isError && <div role="alert">
+        <p>اعلامیه‌ها بارگیری نشدند.</p>
+        <button type="button" className="button button-outline" onClick={() => void query.refetch()}>تلاش دوباره</button>
+      </div>}
       <div className="court-list">
         {rows.map((item) => (
           <article className="court-card announcement-copy" key={item.id}>
