@@ -23,16 +23,21 @@ function VenueCard({ venue }) {
   </article>;
 }
 
-function VenueResults({ venues, loading, error, limit }) {
+function VenueResults({ venues, loading, error, retrying, onRetry, limit }) {
   if (loading) return <div className="venue-grid" aria-label="در حال بارگذاری سالن‌ها">{[1, 2, 3].map((key) => <div key={key} className="venue-skeleton" />)}</div>;
-  if (error) return <EmptyState title="دریافت سالن‌ها ممکن نشد" copy="اتصال خود را بررسی کنید و دوباره تلاش کنید." />;
+  if (error) return <div role="alert">
+    <EmptyState title="دریافت سالن‌ها ممکن نشد" copy="اتصال خود را بررسی کنید و دوباره تلاش کنید." />
+    <button type="button" className="button button-outline" disabled={retrying} onClick={onRetry}>
+      {retrying ? "در حال دریافت…" : "تلاش دوباره"}
+    </button>
+  </div>;
   if (!venues.length) return <EmptyState title="سالنی پیدا نشد" copy="موقعیت یا نام دیگری را امتحان کنید." />;
   return <div className="venue-grid">{venues.slice(0, limit).map((venue) => <VenueCard key={venue.id} venue={venue} />)}</div>;
 }
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { data: venues = [], isLoading, isError } = useQuery({ queryKey: ["featured-venues"], queryFn: () => venueService.getAll() });
+  const { data: venues = [], isLoading, isError, isFetching, refetch } = useQuery({ networkMode: "always", retry: false, queryKey: ["featured-venues"], queryFn: () => venueService.getAll() });
   const { data: locations = [] } = useQuery({ queryKey: ["venue-locations"], queryFn: venueService.locations });
   const cities = [...new Set(locations.map((item) => item.city).filter(Boolean))];
   const submitSearch = (event) => {
@@ -64,7 +69,7 @@ export function HomePage() {
     </section>
     <section className="section section-soft">
       <SectionHeading eyebrow="سالن‌های فوتسال" title="همین حالا زمان بازی خود را رزرو کنید" copy="سالن‌های فعال را بررسی کنید و زمان مناسب خود را بیابید." action={<Link className="text-link" to="/venues">مشاهده همه سالن‌ها <ArrowLeft size={16} /></Link>} />
-      <VenueResults venues={venues} loading={isLoading} error={isError} limit={3} />
+      <VenueResults venues={venues} loading={isLoading} error={isError} retrying={isFetching} onRetry={() => refetch({ cancelRefetch: false })} limit={3} />
     </section>
     <section className="section how-section">
       <div className="how-intro"><p className="eyebrow">چگونه کار می‌کند؟</p><h2>از پیدا کردن زمین تا آغاز بازی</h2><p>همه چیز در سه گام ساده انجام می‌شود.</p><Link className="button button-dark" to="/venues">پیدا کردن سالن <ArrowLeft size={17} /></Link></div>
@@ -78,7 +83,7 @@ export function HomePage() {
 export function ExploreVenuesPage() {
   const [params, setParams] = useSearchParams();
   const filters = { search: params.get("q") || "", province: params.get("province") || "", city: params.get("city") || "", district: params.get("district") || "" };
-  const { data: venues = [], isLoading, isError } = useQuery({ queryKey: ["venues", filters.search, filters.province, filters.city, filters.district], queryFn: () => venueService.getAll(Object.fromEntries(Object.entries(filters).filter(([, value]) => value))) });
+  const { data: venues = [], isLoading, isError, isFetching, refetch } = useQuery({ networkMode: "always", retry: false, queryKey: ["venues", filters.search, filters.province, filters.city, filters.district], queryFn: () => venueService.getAll(Object.fromEntries(Object.entries(filters).filter(([, value]) => value))) });
   const { data: locations = [] } = useQuery({ queryKey: ["venue-locations"], queryFn: venueService.locations });
   const options = (field, matching) => [...new Set(locations.filter(matching).map((item) => item[field]).filter(Boolean))];
   const setFilter = (key, value) => {
@@ -96,8 +101,8 @@ export function ExploreVenuesPage() {
       <label className="select-control"><span>شهر</span><select value={filters.city} onChange={(event) => setFilter("city", event.target.value)}><option value="">همه شهرها</option>{options("city", (item) => !filters.province || item.province === filters.province).map((value) => <option key={value}>{value}</option>)}</select></label>
       <label className="select-control"><span>ساحه</span><select value={filters.district} onChange={(event) => setFilter("district", event.target.value)}><option value="">همه ساحه‌ها</option>{options("district", (item) => (!filters.province || item.province === filters.province) && (!filters.city || item.city === filters.city)).map((value) => <option key={value}>{value}</option>)}</select></label>
     </div>
-    <div className="listing-meta"><span>{venues.length.toLocaleString("fa-AF")} سالن پیدا شد</span><button type="button" className="text-link clear-filters" onClick={() => setParams({})}>پاک کردن فیلترها</button></div>
-    <VenueResults venues={venues} loading={isLoading} error={isError} />
+    <div className="listing-meta"><span aria-live="polite">{!isLoading && !isError ? `${venues.length.toLocaleString("fa-AF")} سالن پیدا شد` : ""}</span><button type="button" className="text-link clear-filters" onClick={() => setParams({})}>پاک کردن فیلترها</button></div>
+    <VenueResults venues={venues} loading={isLoading} error={isError} retrying={isFetching} onRetry={() => refetch({ cancelRefetch: false })} />
   </div>;
 }
 
