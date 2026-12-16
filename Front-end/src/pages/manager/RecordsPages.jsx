@@ -12,12 +12,52 @@ const money = (value) => `${Number(value || 0).toLocaleString("fa-AF")} افغا
 
 export function CustomersPage() {
   const scope = useVenueScope();
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState(null);
-  const query = useQuery({ queryKey: ["customers", scope.venue?.id, search], queryFn: () => managementService.customers(scope.venue.id, search), enabled: Boolean(scope.venue) });
   if (scope.isLoading) return <p className="loading-copy">در حال بارگذاری…</p>;
   if (!scope.venue) return <EmptyState title="سالنی در دسترس نیست" />;
-  return <><ScopeHeader scope={scope} title="مشتریان" subtitle="مشتریان از معلومات رزروهای همین سالن گردآوری می‌شوند" /><section className="dashboard-card"><label className="search-control"><span className="sr-only">جست‌وجوی مشتری</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="جست‌وجوی نام یا شماره تماس" /></label><Notice error={query.error} />{query.isLoading ? <p className="loading-copy">در حال بارگذاری مشتریان…</p> : <div className="table-wrap"><table><thead><tr><th>نام</th><th>شماره تماس</th><th>رزروها</th><th>تکمیل‌شده</th><th>لغوشده</th><th>آخرین رزرو</th></tr></thead><tbody>{query.data?.results.map((customer) => <tr key={customer.phone} className="clickable-row" onClick={() => setSelected(customer)}><td>{customer.name}</td><td dir="ltr">{customer.phone}</td><td>{customer.total_bookings}</td><td>{customer.completed_bookings}</td><td>{customer.cancelled_bookings}</td><td>{solarLabel(customer.last_booking_at)}</td></tr>)}</tbody></table></div>}{!query.isLoading && !query.data?.results.length && <EmptyState title="مشتری پیدا نشد" />}</section>{selected && <section className="dashboard-card"><div className="card-heading"><h3>سابقهٔ {selected.name}</h3><button className="button button-light" onClick={() => setSelected(null)}>بستن</button></div><div className="table-wrap"><table><thead><tr><th>رزرو</th><th>تاریخ</th><th>وضعیت</th></tr></thead><tbody>{selected.bookings.map((booking) => <tr key={booking.id}><td>FH-{String(booking.id).padStart(8, "0")}</td><td>{solarLabel(booking.start_at)}</td><td>{bookingStatusLabel(booking.status)}</td></tr>)}</tbody></table></div></section>}</>;
+  return <>
+    <ScopeHeader scope={scope} title="مشتریان" subtitle="مشتریان از معلومات رزروهای همین سالن گردآوری می‌شوند" />
+    <VenueCustomers key={scope.venue.id} venueId={scope.venue.id} />
+  </>;
+}
+
+function VenueCustomers({ venueId }) {
+  const [search, setSearch] = useState("");
+  const [selectedPhone, setSelectedPhone] = useState(null);
+  const query = useQuery({
+    queryKey: ["customers", venueId, search],
+    queryFn: () => managementService.customers(venueId, search),
+    networkMode: "always",
+    retry: false,
+  });
+  const customers = query.isSuccess ? query.data.results : [];
+  const selected = customers.find((customer) => customer.phone === selectedPhone);
+  return <>
+    <section className="dashboard-card">
+      <label className="search-control">
+        <span className="sr-only">جست‌وجوی مشتری</span>
+        <input value={search} onChange={(event) => { setSearch(event.target.value); setSelectedPhone(null); }} placeholder="جست‌وجوی نام یا شماره تماس" />
+      </label>
+      {query.isLoading ? <p className="loading-copy" role="status">در حال بارگذاری مشتریان…</p> : query.isError ? <>
+        <p className="form-error" role="alert">فهرست مشتریان دریافت نشد. اتصال را بررسی کنید.</p>
+        <button type="button" className="button button-light" disabled={query.isFetching} onClick={() => query.refetch({ cancelRefetch: false })}>تلاش دوباره</button>
+      </> : !customers.length ? <EmptyState title="مشتری پیدا نشد" /> : <div className="table-wrap">
+        <table>
+          <thead><tr><th>نام</th><th>شماره تماس</th><th>رزروها</th><th>تکمیل‌شده</th><th>لغوشده</th><th>آخرین رزرو</th></tr></thead>
+          <tbody>{customers.map((customer) => <tr key={customer.phone} className="clickable-row" onClick={() => setSelectedPhone(customer.phone)}>
+            <td><button type="button" className="text-link">{customer.name}</button></td>
+            <td dir="ltr">{customer.phone}</td><td>{customer.total_bookings}</td><td>{customer.completed_bookings}</td><td>{customer.cancelled_bookings}</td><td>{solarLabel(customer.last_booking_at)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+    </section>
+    {selected && <section className="dashboard-card">
+      <div className="card-heading"><h3>سابقهٔ {selected.name}</h3><button type="button" className="button button-light" onClick={() => setSelectedPhone(null)}>بستن</button></div>
+      <div className="table-wrap"><table>
+        <thead><tr><th>رزرو</th><th>تاریخ</th><th>وضعیت</th></tr></thead>
+        <tbody>{selected.bookings.map((booking) => <tr key={booking.id}><td>FH-{String(booking.id).padStart(8, "0")}</td><td>{solarLabel(booking.start_at)}</td><td>{bookingStatusLabel(booking.status)}</td></tr>)}</tbody>
+      </table></div>
+    </section>}
+  </>;
 }
 
 export function FinancePage() {
