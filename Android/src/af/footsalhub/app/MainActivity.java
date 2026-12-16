@@ -2,12 +2,18 @@ package af.footsalhub.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.Manifest;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.media.MediaScannerConnection;
+import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsetsController;
@@ -25,6 +31,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
@@ -34,8 +42,9 @@ public final class MainActivity extends Activity {
     private static final String ROOT = "/__fh_app/";
     private static final String SAVE = "fh-save-png:";
     private static final String CHANGE_SERVER = "fh-change-server";
-    private static final int SAVE_FILE = 4;
+    private static final int WRITE_RECEIPT = 4;
     private static final String PENDING_RECEIPT = "pendingReceiptToken";
+    private static final String PENDING_NAME = "pendingReceiptName";
     private static final String DEMO_READ = "fh-demo-sqlite-read-v1";
     private static final String DEMO_WRITE = "fh-demo-sqlite-write-v1";
     private DemoState demoState;
@@ -43,13 +52,18 @@ public final class MainActivity extends Activity {
     private FrameLayout canvas;
     private PendingReceipt receipts;
     private String receiptToken;
+    private String receiptName;
+    private boolean receiptWriting;
     private volatile String serverOrigin;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (AppConfig.DEMO) demoState = new DemoState(this);
         receipts = new PendingReceipt(getCacheDir());
-        if (state != null) receiptToken = state.getString(PENDING_RECEIPT);
+        if (state != null) {
+            receiptToken = state.getString(PENDING_RECEIPT);
+            receiptName = state.getString(PENDING_NAME);
+        }
         receipts.pruneExpired(System.currentTimeMillis());
         canvas = new FrameLayout(this);
         setContentView(canvas);
@@ -210,7 +224,7 @@ public final class MainActivity extends Activity {
                     return true;
                 }
                 if (CHANGE_SERVER.equals(message)) {
-                    if (!configurable() || receiptToken != null || view != web) {
+                    if (!configurable() || receiptToken != null || receiptWriting || view != web) {
                         result.cancel();
                     } else {
                         result.confirm("ok");
@@ -225,20 +239,22 @@ public final class MainActivity extends Activity {
                     result.confirm("ok");
                     return true;
                 }
-                if (!message.startsWith(SAVE) || receiptToken != null
+                if (!message.startsWith(SAVE) || view != web || receiptToken != null || receiptWriting
                     || data == null || data.length() > 12_000_000) { result.cancel(); return true; }
                 String name = message.substring(SAVE.length());
                 if (!name.matches("footsalhub-booking-[a-zA-Z0-9-]{1,80}\\.png")) { result.cancel(); return true; }
                 try {
                     byte[] bytes = Base64.decode(data, Base64.NO_WRAP);
                     receiptToken = receipts.stage(bytes);
-                    Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("image/png").putExtra(Intent.EXTRA_TITLE, name);
-                    startActivityForResult(save, SAVE_FILE);
+                    receiptName = name;
+                    if (Build.VERSION.SDK_INT < 29 &&
+                        checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, WRITE_RECEIPT);
+                    } else saveReceipt();
                     result.confirm("ok");
                 } catch (IOException | RuntimeException ex) {
                     receipts.discard(receiptToken);
-                    receiptToken = null;
+                    receiptToken = receiptName = null;
                     result.cancel();
                 }
                 return true;
@@ -276,33 +292,98 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
     }
 
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != SAVE_FILE) return;
-        String token = receiptToken;
-        receiptToken = null;
-        try {
-            if (result != RESULT_OK || data == null || data.getData() == null) return;
-            Uri uri = data.getData();
-            if (!"content".equals(uri.getScheme())) throw new IOException("Invalid document destination");
-            try (InputStream png = receipts.open(token);
-                 OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
-                if (out == null) throw new IOException("Cannot write document");
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = png.read(buffer)) != -1) out.write(buffer, 0, count);
-            }
-            Toast.makeText(this, "عکس رزرو ذخیره شد.", Toast.LENGTH_SHORT).show();
-        } catch (IOException | SecurityException ex) {
-            Toast.makeText(this, "عکس ذخیره نشد. دوباره کوشش کنید.", Toast.LENGTH_LONG).show();
-        } finally {
-            receipts.discard(token);
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(request, permissions, grants);
+        if (request != WRITE_RECEIPT || receiptToken == null) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
+            saveReceipt();
+        } else {
+            receipts.discard(receiptToken);
+            receiptToken = receiptName = null;
+            Toast.makeText(this, "برای ذخیره در پوشهٔ فوتسال هاب، اجازهٔ ذخیره‌سازی لازم است.", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void saveReceipt() {
+        String token = receiptToken;
+        String name = receiptName;
+        receiptToken = receiptName = null;
+        receiptWriting = true;
+        new Thread(() -> {
+            boolean saved = false;
+            try (InputStream png = receipts.open(token)) {
+                if (name == null || !name.matches("footsalhub-booking-[a-zA-Z0-9-]{1,80}\\.png")) throw new IOException("Invalid receipt name");
+                if (Build.VERSION.SDK_INT >= 29) saveModernReceipt(png, name);
+                else saveLegacyReceipt(png, name);
+                saved = true;
+            } catch (IOException | RuntimeException failure) {
+                // Report an unsuccessful write; no browser download fallback or file chooser.
+            } finally {
+                receipts.discard(token);
+                final boolean ok = saved;
+                runOnUiThread(() -> {
+                    receiptWriting = false;
+                    Toast.makeText(getApplicationContext(), ok
+                        ? "عکس رزرو در Pictures/FootsalHub ذخیره شد."
+                        : "عکس ذخیره نشد. دوباره کوشش کنید.",
+                        ok ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "footsal-receipt").start();
+    }
+
+    private void saveModernReceipt(InputStream png, String name) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/FootsalHub");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("Cannot create receipt");
+        boolean committed = false;
+        try {
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) { copyReceipt(png, out); }
+            values.clear();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            if (getContentResolver().update(uri, values, null, null) != 1) throw new IOException("Cannot publish receipt");
+            committed = true;
+        } finally {
+            if (!committed) try { getContentResolver().delete(uri, null, null); } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private void saveLegacyReceipt(InputStream png, String name) throws IOException {
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "FootsalHub");
+        if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("Cannot create receipt folder");
+        String stem = name.substring(0, name.length() - 4);
+        for (int count = 0; count < 100; count++) {
+            File file = new File(dir, count == 0 ? name : stem + "-" + count + ".png");
+            if (!file.createNewFile()) continue;
+            boolean committed = false;
+            try {
+                try (OutputStream out = new FileOutputStream(file)) { copyReceipt(png, out); }
+                committed = true;
+            } finally {
+                if (!committed) file.delete();
+            }
+            MediaScannerConnection.scanFile(this, new String[]{file.getAbsolutePath()}, new String[]{"image/png"}, null);
+            return;
+        }
+        throw new IOException("No unused receipt filename");
+    }
+
+    private static void copyReceipt(InputStream png, OutputStream out) throws IOException {
+        if (out == null) throw new IOException("Cannot write receipt");
+        byte[] buffer = new byte[8192];
+        for (int count; (count = png.read(buffer)) != -1;) out.write(buffer, 0, count);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        if (receiptToken != null) state.putString(PENDING_RECEIPT, receiptToken);
+        if (receiptToken != null) {
+            state.putString(PENDING_RECEIPT, receiptToken);
+            state.putString(PENDING_NAME, receiptName);
+        }
         if (web != null) web.saveState(state);
     }
 

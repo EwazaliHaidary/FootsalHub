@@ -10,7 +10,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Arrays;
 import java.util.UUID;
 
-/** A receipt waiting for Android's document picker; never leaves app-private cache. */
+/** A receipt waiting for an Android storage write; never leaves app-private cache. */
 final class PendingReceipt {
     private static final byte[] SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
     private static final long MAX_BYTES = 9_000_000;
@@ -62,7 +62,7 @@ final class PendingReceipt {
             try {
                 BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attrs.isRegularFile() && expired(attrs, now)) Files.deleteIfExists(file);
-            } catch (IOException ignored) { /* An independent picker may have finished. */ }
+            } catch (IOException ignored) { /* An independent write may have finished. */ }
         }
     }
 

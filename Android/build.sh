@@ -54,7 +54,7 @@ elif [[ "$variant" == connect ]]; then
 fi
 sed "s/android:label=\"فوتسال هاب\"/android:label=\"$manifest_label\"/" AndroidManifest.xml > "$tmp/AndroidManifest.xml"
 if [[ "$demo" == 1 ]]; then
-  sed -i '/android.permission.INTERNET/d; s/android:versionCode="6" android:versionName="0.4.2"/android:versionCode="7" android:versionName="0.5.0"/' "$tmp/AndroidManifest.xml"
+  sed -i '/android.permission.INTERNET/d; s/android:versionCode="6" android:versionName="0.4.2"/android:versionCode="8" android:versionName="0.5.1"/' "$tmp/AndroidManifest.xml"
 fi
 "$tools/aapt2" link --rename-manifest-package "$manifest_package" -I "$jar" --manifest "$tmp/AndroidManifest.xml" -A "$tmp/assets" -o "$tmp/app.apk" "$tmp/resources.zip"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$jar" -d "$tmp/classes" "$tmp/AppConfig.java" src/af/footsalhub/app/*.java
