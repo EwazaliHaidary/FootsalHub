@@ -53,6 +53,7 @@ export function AuthProvider({ children }) {
         setAttempt((previous) => previous + 1);
       },
       setAuthenticatedUser: (result) => {
+        if (user?.id !== result?.id) queryClient.clear();
         setSessionUnavailable(false);
         setUser(result);
       },

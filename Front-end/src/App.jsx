@@ -7,7 +7,7 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import DashboardLayout from "./layouts/DashboardLayout";
 import PublicLayout from "./layouts/PublicLayout";
-import { androidClient } from "./mobile/platform";
+import { androidClient, demoClient } from "./mobile/platform";
 import { AndroidThemeProvider } from "./mobile/theme";
 import MobileLayout, { MobileHome } from "./mobile/MobileLayout";
 
@@ -121,7 +121,7 @@ export default function App() {
               <Route path="login" element={<AuthPage key="login" />} />
               <Route path="register" element={<AuthPage key="register" mode="register" />} />
 
-              {!androidClient && <Route element={<ProtectedRoute roles={["venue_manager"]} />}>
+              {!demoClient && <Route element={<ProtectedRoute roles={["venue_manager"]} androidManager={androidClient} />}>
                 <Route path="manager" element={<DashboardLayout />}>
                   <Route index element={<ManagerDashboardPage />} />
                   <Route path="venue" element={<VenueManagementPage />} />

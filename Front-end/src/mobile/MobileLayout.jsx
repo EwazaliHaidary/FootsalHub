@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "../components/ui";
 import { useAuth } from "../hooks/useAuth";
-import { demoClient } from "./platform";
+import { canUseAndroidManager, demoClient } from "./platform";
 import FootballTabs from "./FootballTabs";
 import AndroidServerButton from "./AndroidServerButton";
 import { ThemeButton } from "./theme";
@@ -29,6 +29,7 @@ export default function MobileLayout() {
     <main key={pathname} className="app-main">
       <Suspense fallback={<div className="route-loading">در حال بارگذاری…</div>}><Outlet /></Suspense>
       {user && pathname === "/account" && <div className="app-settings">
+        {canUseAndroidManager(user) && <Link className="button button-primary" to="/manager">داشبورد سالن</Link>}
         {!demoClient && <Link className="button button-outline" to="/account/settings">تنظیمات حساب</Link>}
         <button type="button" className="button button-outline" disabled={signingOut} onClick={async () => {
           setSigningOut(true);

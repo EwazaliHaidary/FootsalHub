@@ -6,10 +6,12 @@ import {
   ClipboardList,
   LayoutDashboard,
   Megaphone,
+  Menu,
   ShieldCheck,
   UsersRound,
   Wallet,
 } from "lucide-react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
@@ -17,6 +19,10 @@ import { useAuth } from "../hooks/useAuth";
 import LogoutButton from "../components/auth/LogoutButton";
 import { BrandMark } from "../components/ui";
 import { venueService } from "../services/venueService";
+import { androidClient } from "../mobile/platform";
+import { ThemeButton } from "../mobile/theme";
+import "./androidManager.css";
+
 
 const managerLinks = [
   ["نمای کلی", "/manager", LayoutDashboard, "view"],
@@ -51,8 +57,37 @@ export default function DashboardLayout({ area = "manager" }) {
   const venuesQuery = useQuery({ queryKey: ["managed-venues"], queryFn: venueService.managed, enabled: area === "manager" });
   const location = useLocation();
   const links = area === "admin" ? adminLinks : managerLinks.filter(([, , , capability]) => capability === "view" || venuesQuery.data?.some((venue) => capability === "payment" ? (venue.access?.payment || venue.access?.finance_view) : venue.access?.[capability]));
+  const [menuOpen, setMenuOpen] = useState(false);
   const title = navigationTitle(area, location.pathname);
   const initials = user?.username?.slice(0, 2).toUpperCase() || "FH";
+
+  if (androidClient && area === "manager") {
+    return (
+      <div className="dashboard-shell android-manager" dir="rtl">
+        <section className="dashboard-content">
+          <header className="dashboard-topbar">
+            <div><p className="eyebrow">داشبورد سالن</p><h1>{title}</h1></div>
+            <div className="dashboard-account-actions"><ThemeButton /><LogoutButton /></div>
+          </header>
+          <div className="android-manager-actions">
+            <button type="button" className="button button-outline" aria-controls="android-manager-nav"
+              aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+              <Menu aria-hidden="true" size={18} /> بخش‌های مدیریت
+            </button>
+            <NavLink className="button button-outline" to="/">نمای مشتری</NavLink>
+          </div>
+          <nav id="android-manager-nav" hidden={!menuOpen} aria-label="بخش‌های مدیریت سالن">
+            {links.map(([label, href, Icon]) => (
+              <NavLink key={href} to={href} end={href === "/manager"} onClick={() => setMenuOpen(false)}>
+                <Icon size={18} aria-hidden="true" /><span>{label}</span>
+              </NavLink>
+            ))}
+          </nav>
+          <main className="dashboard-page"><Outlet /></main>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="dashboard-shell" dir="rtl">

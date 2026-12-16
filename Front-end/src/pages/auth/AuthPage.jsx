@@ -10,7 +10,7 @@ import { markAndroidAccountUsed } from "../../mobile/accountHint";
 import { ThemeButton } from "../../mobile/theme";
 import AndroidServerButton from "../../mobile/AndroidServerButton";
 import { normalizeAfghanMobile } from "../../utils/afghanMobile";
-import { androidClient, demoClient } from "../../mobile/platform";
+import { androidClient, demoClient, canUseAndroidManager } from "../../mobile/platform";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, "شماره تماس، ایمیل یا نام کاربری را وارد کنید.").max(254),
@@ -27,7 +27,7 @@ const registrationSchema = z.object({
   path: ["password_confirm"], message: "رمزهای عبور یکسان نیستند.",
 });
 const destinationFor = (user) =>
-  androidClient ? "/" : user.is_superuser ? "/admin" : user.can_manage_venues ? "/manager" : "/account";
+  androidClient ? (canUseAndroidManager(user) ? "/manager" : "/") : user.is_superuser ? "/admin" : user.can_manage_venues ? "/manager" : "/account";
 
 const details = [
   ["first_name","نام","given-name","text"],
@@ -58,7 +58,9 @@ export default function AuthPage({ mode = "login" }) {
       const user = await (isRegister ? authService.register(parsed.data) : authService.login(parsed.data));
       markAndroidAccountUsed();
       setAuthenticatedUser(user);
-      navigate(location.state?.from || destinationFor(user), { replace: true });
+      const from = location.state?.from;
+      const androidManagerLanding = canUseAndroidManager(user) && ["/", "/account"].includes(from?.pathname);
+      navigate(from && !androidManagerLanding ? from : destinationFor(user), { replace: true });
     } catch (error) {
       const api = error.response?.data?.error;
       if (api?.fields) for (const [field, messages] of Object.entries(api.fields)) {
