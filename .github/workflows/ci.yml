@@ -98,6 +98,7 @@ jobs:
           # The checkout is temporary. Do not use or publish a release keystore.
           unset FH_TEST_KEYSTORE FH_PREVIOUS_APK
           bash Android/test-receipt.sh
+          bash Android/test-webview.sh
           bash Android/build.sh --demo
           bash Android/build.sh --connect
           tools="$ANDROID_HOME/build-tools/35.0.0"

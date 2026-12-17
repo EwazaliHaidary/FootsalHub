@@ -79,10 +79,30 @@ public final class MainActivity extends Activity {
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES;
         applyTheme(getPreferences(MODE_PRIVATE).getBoolean("dark", night));
+        if (showWebViewUpdateIfNeeded()) return;
         String candidate = AppConfig.ORIGIN.isEmpty() ? getPreferences(MODE_PRIVATE).getString("server", "") : AppConfig.ORIGIN;
         serverOrigin = ServerOrigin.parse(candidate);
         if (serverOrigin == null) requestServer(false);
         else openClient(state);
+    }
+
+    private boolean showWebViewUpdateIfNeeded() {
+        android.content.pm.PackageInfo provider;
+        try { provider = WebView.getCurrentWebViewPackage(); }
+        catch (RuntimeException unavailable) { return false; }
+        if (provider == null || !WebViewCompatibility.needsUpdate(provider.versionName)) return false;
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("WebView نیاز به به‌روزرسانی دارد")
+            .setMessage("نسخهٔ فعلی Android System WebView برای نمایش فوتسال هاب قدیمی است. "
+                + "از فروشگاه رسمی دستگاه، Android System WebView یا Chrome را به‌روز کنید و دوباره برنامه را باز کنید. "
+                + "نیازی به حذف برنامه یا پاک‌کردن معلومات نیست.")
+            .setCancelable(false)
+            .setPositiveButton("بستن برنامه", (ignored, which) -> finish())
+            .create();
+        dialog.show();
+        dialog.getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        return true;
     }
 
     private boolean configurable() { return AppConfig.ORIGIN.isEmpty() && !AppConfig.DEMO; }
