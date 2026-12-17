@@ -5,6 +5,7 @@ import { useState } from "react";
 import { EmptyState, MetricCard, StatusPill } from "../../components/ui";
 import { platformService } from "../../services/platformService";
 import { venueService } from "../../services/venueService";
+import PrimaryManagerForm from "./PrimaryManagerForm";
 
 const djangoAdminUrl =
   import.meta.env.VITE_DJANGO_ADMIN_URL || "http://localhost:8001/admin/";
@@ -64,7 +65,7 @@ export default function AdminOverview() {
           <p className="eyebrow">مدیریت پلتفرم</p>
           <h2>نمای کلی فوتسال هاب</h2>
           <p>
-            آمار پلتفرم را اینجا ببینید. برای ویرایش‌های مدیریتی و مدیریت کاربران از بخش مدیریت Django استفاده کنید.
+            آمار پلتفرم را ببینید و مدیر اصلی هر سالن را تعیین کنید. برای مدیریت پیشرفتهٔ کاربران، پنل Django در دسترس است.
           </p>
         </div>
         <a
@@ -88,6 +89,8 @@ export default function AdminOverview() {
           />
         ))}
       </div>
+
+      <PrimaryManagerForm />
 
       <form className="dashboard-card records-form" onSubmit={(event) => { event.preventDefault(); setOnboarded(""); createVenue.mutate(); }}>
         <h3>ثبت سالن و مالک</h3>
