@@ -306,9 +306,9 @@ public final class MainActivity extends Activity {
                     byte[] bytes = Base64.decode(data, Base64.NO_WRAP);
                     receiptToken = receipts.stage(bytes);
                     receiptName = name;
-                    if (Build.VERSION.SDK_INT < 29 &&
-                        checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, WRITE_RECEIPT);
+                    if (!canSaveReceipt()) {
+                        requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE}, WRITE_RECEIPT);
                     } else saveReceipt();
                     result.confirm("ok");
                 } catch (IOException | RuntimeException ex) {
@@ -416,10 +416,18 @@ public final class MainActivity extends Activity {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
     }
 
+    // Android 8/9 can require both permission app-ops for the shared write mount.
+    // No storage permission is requested by the MediaStore path on Android 10+.
+    private boolean canSaveReceipt() {
+        return Build.VERSION.SDK_INT >= 29 ||
+            (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED);
+    }
+
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
         if (request != WRITE_RECEIPT || receiptToken == null) return;
-        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
+        if (grants.length > 0 && canSaveReceipt()) {
             saveReceipt();
         } else {
             receipts.discard(receiptToken);
