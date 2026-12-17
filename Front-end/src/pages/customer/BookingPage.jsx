@@ -36,8 +36,14 @@ function validBookingDate(value, today) {
   const day = new Date(`${value}T12:00:00Z`);
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
 }
+// The API returns a decimal string. Zero is a valid quoted price; an absent
+// or malformed amount is never a reason to submit without explicit pricing.
+const hasQuote = (value) =>
+  (typeof value === "string" || typeof value === "number") &&
+  /^\d{1,10}(?:\.\d{1,2})?$/.test(String(value));
+const isBookableSlot = (item) => item.status === "available" && hasQuote(item.price);
 const quotedPriceLabel = (value) =>
-  value != null && value !== "" && Number.isFinite(Number(value))
+  hasQuote(value)
     ? `${Number(value).toLocaleString("fa-AF")} افغانی`
     : "قیمت در دسترس نیست";
 
@@ -134,9 +140,11 @@ export default function BookingPage() {
     refetchOnReconnect: true,
   });
   // Restore only a currently available slot and use the server's current quote.
-  const slot = slotsError || !requestedCourt ? null : slots.find(
-    (item) => item.start_at === selectedStart && item.status === "available",
+  const candidate = slotsError || !requestedCourt ? null : slots.find(
+    (item) => item.start_at === selectedStart,
   );
+  const slot = candidate && isBookableSlot(candidate) ? candidate : null;
+  const missingQuotes = !slotsError && slots.some((item) => item.status === "available" && !hasQuote(item.price));
   const bookingSearch = new URLSearchParams({ date });
   if (court) bookingSearch.set("court", String(court.id));
   if (slot) bookingSearch.set("start", slot.start_at);
@@ -224,11 +232,7 @@ export default function BookingPage() {
                   >
                     <strong>{item.name}</strong>
                     <small>
-                      ۹۰ دقیقه ·{" "}
-                      {Number(item.price_90_minutes || 0).toLocaleString(
-                        "fa-AF",
-                      )}{" "}
-                      افغانی
+                      ۹۰ دقیقه · پایه: {quotedPriceLabel(item.price_90_minutes)}
                     </small>
                   </button>
                 ))}
@@ -280,16 +284,22 @@ export default function BookingPage() {
                 </>
               ) : slots.length ? (
                 <>
-                  {selectedStart && requestedCourt && !slot && (
+                  {selectedStart && requestedCourt && !slot && candidate?.status !== "available" && (
                     <p role="status" className="muted">زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.</p>
                   )}
+                  {missingQuotes && <div className="my-2">
+                    <p className="muted">زمان بدون قیمت قابل رزرو نیست. قیمت‌ها را دوباره دریافت کنید.</p>
+                    <button type="button" className="text-link" disabled={createBooking.isPending} onClick={() => refetch()}>
+                      دریافت دوبارهٔ قیمت‌ها
+                    </button>
+                  </div>}
                   <div className="slot-grid">
                     {slots.map((item) => (
                       <button
                         type="button"
                         key={item.start_at}
                         className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`}
-                        disabled={item.status !== "available" || createBooking.isPending}
+                        disabled={!isBookableSlot(item) || createBooking.isPending}
                         onClick={() => {
                           if (submitLocked.current) return;
                           setSelectedCourt(court.id);

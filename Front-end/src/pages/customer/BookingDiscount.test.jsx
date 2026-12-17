@@ -214,3 +214,35 @@ test("every available time shows its own quoted price before selection", async (
   expect(screen.queryByText(/۹۹۹ افغانی/)).not.toBeInTheDocument();
   expect(bookingService.create).not.toHaveBeenCalled();
 });
+
+test("a resumed slot without a valid server quote cannot be booked until refreshed", async () => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValueOnce([
+    { ...resumedSlot, status: "available", price: undefined },
+    { ...resumedSlot, start_at: "2030-01-02T17:00:00Z", end_at: "2030-01-02T18:30:00Z", status: "available", price: " " },
+    { ...resumedSlot, start_at: "2030-01-02T18:30:00Z", end_at: "2030-01-02T20:00:00Z", status: "available", price: "-500.00" },
+  ]).mockResolvedValue([{ ...resumedSlot, status: "available", price: "850.00" }]);
+  renderBooking(`${entry}&start=${encodeURIComponent(resumedSlot.start_at)}`);
+  const retry = await screen.findByRole("button", { name: "دریافت دوبارهٔ قیمت‌ها" });
+  for (const item of screen.getAllByRole("button", { name: /قیمت در دسترس نیست/ })) {
+    expect(item).toBeDisabled();
+    expect(item).toHaveAttribute("aria-pressed", "false");
+  }
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
+  expect(bookingService.create).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  expect(await screen.findByRole("button", { name: /۸۵۰ افغانی/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
+});
+
+test("a confirmed zero server quote is selectable and not replaced with a base charge", async () => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  bookingService.availability.mockResolvedValue([{ ...resumedSlot, status: "available", price: "0.00" }]);
+  bookingService.create.mockRejectedValue(new Error("Synthetic stopping point"));
+  renderBooking(entry);
+  fireEvent.click(await screen.findByRole("button", { name: /خالی.*۰ افغانی/ }));
+  fireEvent.change(screen.getByLabelText("نام و تخلص"), { target: { value: "Fixture Customer" } });
+  fireEvent.change(screen.getByLabelText("شماره تماس"), { target: { value: "0791234562" } });
+  fireEvent.click(screen.getByRole("button", { name: "ثبت رزرو" }));
+  await waitFor(() => expect(bookingService.create.mock.calls[0]?.[0]).toMatchObject({ quoted_price: "0.00" }));
+});
