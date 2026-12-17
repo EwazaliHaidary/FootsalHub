@@ -185,3 +185,18 @@ class ManagementAudit(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+
+
+class FinanceSubmission(models.Model):
+    """Receipt for replaying an accepted financial form submission once."""
+    venue = models.ForeignKey("venues.Venue", on_delete=models.CASCADE)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    operation = models.CharField(max_length=12)
+    request_id = models.UUIDField()
+    digest = models.CharField(max_length=64)
+    result = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("venue", "actor", "operation", "request_id"), name="one_finance_submission"),
+        ]

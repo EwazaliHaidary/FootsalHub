@@ -4,7 +4,6 @@ from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from django.db import transaction
 from django.db.models import DecimalField, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, Greatest, TruncDate
 from django.http import HttpResponse
@@ -20,6 +19,7 @@ from venues.permissions import can
 from venues.views import managed_venues
 from .models import Booking, Expense, Payment, Refund
 from .audit import audit
+from .finance_submissions import submit_finance
 from .services import calendar_slots, get_slot_statuses, scheduled_slot_count
 from .xlsx import create_xlsx
 
@@ -60,7 +60,11 @@ def balance_for(booking):
     return {"paid": amount(net_paid), "refunded": amount(refunded), "remaining": amount(remaining), "payment_status": payment_status}
 
 
-class PaymentInput(serializers.Serializer):
+class FinanceInput(serializers.Serializer):
+    request_id = serializers.UUIDField(required=False)
+
+
+class PaymentInput(FinanceInput):
     booking_id = serializers.IntegerField(min_value=1)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
     method = serializers.ChoiceField(choices=Payment.Method.choices)
@@ -68,14 +72,14 @@ class PaymentInput(serializers.Serializer):
     notes = serializers.CharField(max_length=500, allow_blank=True, required=False)
 
 
-class RefundInput(serializers.Serializer):
+class RefundInput(FinanceInput):
     payment_id = serializers.IntegerField(min_value=1)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
     refunded_at = serializers.DateTimeField(required=False)
     notes = serializers.CharField(max_length=500, allow_blank=False)
 
 
-class ExpenseInput(serializers.Serializer):
+class ExpenseInput(FinanceInput):
     title = serializers.CharField(max_length=150)
     category = serializers.CharField(max_length=80)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
@@ -95,8 +99,8 @@ class PaymentsAPIView(APIView):
         venue = venue_for(request, venue_id, "payment")
         form = PaymentInput(data=request.data)
         form.is_valid(raise_exception=True)
-        data = form.validated_data
-        with transaction.atomic():
+
+        def write(data):
             booking = get_object_or_404(Booking.objects.select_for_update(), pk=data["booking_id"], court__venue=venue)
             if booking.status in (Booking.Status.CANCELLED, Booking.Status.REJECTED):
                 raise ValidationError({"booking_id": "برای رزرو لغوشده یا ردشده پرداخت تازه ثبت نمی‌شود."})
@@ -105,7 +109,9 @@ class PaymentsAPIView(APIView):
                 raise ValidationError({"amount": "مبلغ از باقیماندهٔ رزرو بیشتر است."})
             payment = Payment.objects.create(booking=booking, amount=data["amount"], method=data["method"], paid_at=data.get("paid_at", timezone.now()), notes=data.get("notes", ""), recorded_by=request.user)
             audit(venue, request.user, "payment_created", payment, {"booking_id": booking.id, "amount": amount(payment.amount)})
-        return Response({"id": payment.id, "booking_id": booking.id, **balance_for(booking)}, status=status.HTTP_201_CREATED)
+            return {"id": payment.id, "booking_id": booking.id, **balance_for(booking)}
+
+        return submit_finance(venue, request.user, "payment", form.validated_data, write)
 
 
 class RefundsAPIView(APIView):
@@ -120,15 +126,17 @@ class RefundsAPIView(APIView):
         venue = venue_for(request, venue_id, "expense")
         form = RefundInput(data=request.data)
         form.is_valid(raise_exception=True)
-        data = form.validated_data
-        with transaction.atomic():
+
+        def write(data):
             payment = get_object_or_404(Payment.objects.select_for_update().select_related("booking"), pk=data["payment_id"], booking__court__venue=venue)
             already = payment.refunds.aggregate(total=Sum("amount"))["total"] or ZERO
             if data["amount"] > payment.amount - already:
                 raise ValidationError({"amount": "مبلغ بازپرداخت از مبلغ پرداخت بیشتر است."})
             refund = Refund.objects.create(payment=payment, amount=data["amount"], refunded_at=data.get("refunded_at", timezone.now()), notes=data["notes"], recorded_by=request.user)
             audit(venue, request.user, "refund_created", refund, {"payment_id": payment.id, "amount": amount(refund.amount)})
-        return Response({"id": refund.id, "booking_id": payment.booking_id, **balance_for(payment.booking)}, status=status.HTTP_201_CREATED)
+            return {"id": refund.id, "booking_id": payment.booking_id, **balance_for(payment.booking)}
+
+        return submit_finance(venue, request.user, "refund", form.validated_data, write)
 
 
 class ExpensesAPIView(APIView):
@@ -143,10 +151,13 @@ class ExpensesAPIView(APIView):
         venue = venue_for(request, venue_id, "expense")
         form = ExpenseInput(data=request.data)
         form.is_valid(raise_exception=True)
-        with transaction.atomic():
-            expense = Expense.objects.create(venue=venue, recorded_by=request.user, **form.validated_data)
+
+        def write(data):
+            expense = Expense.objects.create(venue=venue, recorded_by=request.user, **data)
             audit(venue, request.user, "expense_created", expense, {"amount": amount(expense.amount)})
-        return Response({"id": expense.id}, status=status.HTTP_201_CREATED)
+            return {"id": expense.id}
+
+        return submit_finance(venue, request.user, "expense", form.validated_data, write)
 
 
 class CustomerListAPIView(APIView):
