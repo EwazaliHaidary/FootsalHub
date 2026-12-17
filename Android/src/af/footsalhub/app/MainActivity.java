@@ -253,6 +253,16 @@ public final class MainActivity extends Activity {
             }
             @Override public boolean onJsPrompt(WebView view, String url, String message, String data, JsPromptResult result) {
                 if (!withinBundle(Uri.parse(url))) { result.cancel(); return true; }
+                if ("fh-demo-ledger-read-v1".equals(message)) {
+                    if (demoState == null || view != web
+                            || !url.equals(serverOrigin + ROOT + "index.html") && !url.startsWith(serverOrigin + ROOT + "index.html#")) {
+                        result.cancel();
+                        return true;
+                    }
+                    try { result.confirm(demoState.finance()); }
+                    catch (org.json.JSONException | RuntimeException invalid) { result.cancel(); }
+                    return true;
+                }
                 if (DEMO_READ.equals(message) || DEMO_WRITE.equals(message)) {
                     if (demoState == null || view != web
                             || !url.equals(serverOrigin + ROOT + "index.html") && !url.startsWith(serverOrigin + ROOT + "index.html#")) {

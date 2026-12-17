@@ -42,6 +42,7 @@ mkdir -p "$out" "$tmp/classes" "$tmp/dex"
 printf 'package af.footsalhub.app; final class AppConfig { static final String ORIGIN = "%s"; static final boolean DEMO = %s; }\n' \
   "$origin" "$([[ "$demo" == 1 ]] && echo true || echo false)" > "$tmp/AppConfig.java"
 (cd ../Front-end && VITE_FH_DEMO="$demo" npm run build -- --mode android --outDir "$tmp/assets")
+if [[ "$demo" == 1 ]]; then cp demo/ledger.sql "$tmp/assets/demo-ledger.sql"; fi
 "$tools/aapt2" compile --dir res -o "$tmp/resources.zip"
 manifest_package="af.footsalhub.app"
 manifest_label="فوتسال هاب"
@@ -54,7 +55,7 @@ elif [[ "$variant" == connect ]]; then
 fi
 sed "s/android:label=\"فوتسال هاب\"/android:label=\"$manifest_label\"/" AndroidManifest.xml > "$tmp/AndroidManifest.xml"
 if [[ "$demo" == 1 ]]; then
-  sed -i '/android.permission.INTERNET/d; s/android:versionCode="6" android:versionName="0.4.2"/android:versionCode="9" android:versionName="0.5.2"/' "$tmp/AndroidManifest.xml"
+  sed -i '/android.permission.INTERNET/d; s/android:versionCode="6" android:versionName="0.4.2"/android:versionCode="10" android:versionName="0.5.3"/' "$tmp/AndroidManifest.xml"
 fi
 "$tools/aapt2" link --rename-manifest-package "$manifest_package" -I "$jar" --manifest "$tmp/AndroidManifest.xml" -A "$tmp/assets" -o "$tmp/app.apk" "$tmp/resources.zip"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$jar" -d "$tmp/classes" "$tmp/AppConfig.java" src/af/footsalhub/app/*.java

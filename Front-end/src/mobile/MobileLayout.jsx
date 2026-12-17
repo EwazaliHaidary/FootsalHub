@@ -55,6 +55,7 @@ export function MobileHome() {
         <Link className="app-primary" to="/venues">پیدا کردن سالون <ArrowDownLeft size={21} aria-hidden="true" /></Link>
       </div>
     </section>
+    {demoClient && <Link className="button button-outline" to="/demo-finance">باز کردن نمونهٔ مالی سالون</Link>}
     <form className="app-search" onSubmit={(event) => {
       event.preventDefault();
       const name = new FormData(event.currentTarget).get("q")?.trim();

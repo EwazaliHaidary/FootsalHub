@@ -80,6 +80,8 @@ const InfoPage = lazyNamed(
 );
 const VenueDetailsPage = lazy(() => import("./pages/public/VenueDetailsPage"));
 
+const DemoFinancePage = lazy(() => import("./mobile/DemoFinancePage"));
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -102,6 +104,7 @@ export default function App() {
               <Route element={<AndroidEntry />}>
                 <Route element={<CustomerLayout />}>
                   <Route index element={androidClient ? <MobileHome /> : <HomePage />} />
+                  {demoClient && <Route path="demo-finance" element={<DemoFinancePage />} />}
                   <Route path="venues" element={<ExploreVenuesPage />} />
                   <Route path="venues/:slug" element={<VenueDetailsPage />} />
                   <Route path="book/:slug" element={<BookingPage />} />
