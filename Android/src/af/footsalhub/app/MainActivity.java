@@ -27,6 +27,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import android.widget.EditText;
@@ -216,8 +217,11 @@ public final class MainActivity extends Activity {
                 if (request.isForMainFrame() || AppConfig.DEMO) return notFound();
                 return null;
             }
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                return recoverRenderer(view);
+            }
             @Override public void onPageFinished(WebView view, String url) {
-                if (withinBundle(Uri.parse(url))) view.evaluateJavascript(
+                if (view == web && withinBundle(Uri.parse(url))) view.evaluateJavascript(
                     "window.__footAndroid = true; window.__footCanChangeServer = " + configurable()
                     + "; window.dispatchEvent(new Event('fh-android-ready'));", null);
             }
@@ -318,6 +322,31 @@ public final class MainActivity extends Activity {
         canvas.addView(web, new FrameLayout.LayoutParams(-1, -1));
         web.requestFocus(View.FOCUS_DOWN);
         if (AppConfig.DEMO || state == null || web.restoreState(state) == null) web.loadUrl(serverOrigin + ROOT + "index.html");
+    }
+
+    private boolean recoverRenderer(WebView crashed) {
+        // A previously removed WebView must never disturb the current one.
+        if (crashed == null || crashed != web) return true;
+        web = null;
+        // The old file input belongs to the dead renderer. Never hand it a new URI.
+        pendingVenueImage = null;
+        canvas.removeView(crashed);
+        crashed.destroy();
+
+        if (!isFinishing() && !isDestroyed()) {
+            new AlertDialog.Builder(this)
+                .setTitle("نمایش برنامه متوقف شد")
+                .setMessage("می‌توانید فوتسال هاب را دوباره باز کنید. اگر هنگام رزرو یا ثبت دریافت بودید، پیش از ثبت دوباره فهرست همان بخش را بررسی کنید.")
+                .setCancelable(false)
+                .setPositiveButton("باز کردن دوباره", (dialog, which) -> {
+                    if (web == null && !isFinishing() && !isDestroyed()) {
+                        if (!showWebViewUpdateIfNeeded()) openClient(null);
+                    }
+                })
+                .setNegativeButton("بستن برنامه", (dialog, which) -> finish())
+                .show();
+        }
+        return true;
     }
 
     private boolean venueImagePage(WebView view) {
