@@ -32,7 +32,7 @@ vi.mock("../../services/managementService", () => ({
   },
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 
 function mount() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -80,4 +80,26 @@ test("cash chart groups across the Solar Hijri year boundary and preserves losse
   fireEvent.change(screen.getByRole("combobox", { name: "زمین" }), { target: { value: "11" } });
   await screen.findByText(/هزینه‌های مشترک سالن/);
   expect(screen.queryByRole("heading", { name: "نمودار جریان نقدی" })).not.toBeInTheDocument();
+});
+
+test("quick ranges use the Kabul day, Solar Hijri month and year, and still allow manual dates", async () => {
+  // UTC is on December 16, but Kabul has already entered December 17.
+  vi.setSystemTime(new Date("2026-12-16T20:00:00Z"));
+  mount();
+  await screen.findByText("نتیجهٔ نقدی خالص");
+  for (const [name, first] of [
+    ["امروز", "2026-12-17"],
+    ["این ماه تا امروز", "2026-11-22"],
+    ["امسال تا امروز", "2026-03-21"],
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(managementService.report).toHaveBeenLastCalledWith(1, {
+      start: first, end: "2026-12-17", cash_days: "1",
+    }));
+  }
+  expect(await screen.findByText("بازهٔ گزارش: 1 حمل 1405 تا 26 قوس 1405")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "از تاریخ روز" }), { target: { value: "2" } });
+  await waitFor(() => expect(managementService.report).toHaveBeenLastCalledWith(1, {
+    start: "2026-03-22", end: "2026-12-17", cash_days: "1",
+  }));
 });

@@ -16,11 +16,14 @@ vi.mock("./services/authService", () => ({
 vi.mock("./services/managementService", () => ({
   managementService: {
     dashboard: vi.fn(async () => ({ metrics: {}, recent_bookings: [] })),
-    report: vi.fn(async () => ({ by_day: {} })),
+    report: vi.fn(async () => ({
+      summary: { bookings: 0, occupancy_rate: 0 },
+      by_day: {}, by_court: {}, by_status: {}, by_source: {}, peak_hours: {},
+    })),
   },
 }));
 vi.mock("./services/venueService", () => ({
-  venueService: { managed: vi.fn(), public: vi.fn(async () => []) },
+  venueService: { managed: vi.fn(), public: vi.fn(async () => []), courts: vi.fn(async () => []) },
 }));
 
 const manager = { id: 21, username: "manager-example", can_manage_venues: true };
@@ -71,4 +74,21 @@ test.each([
   await waitFor(() => expect(window.location.hash).toBe("#/"));
   expect(venueService.managed).not.toHaveBeenCalled();
   expect(managementService.dashboard).not.toHaveBeenCalled();
+});
+
+test("Android Connect manager report uses the current Kabul Solar Hijri year", async () => {
+  vi.setSystemTime(new Date("2026-12-16T20:00:00Z"));
+  try {
+    window.history.replaceState(null, "", "/#/manager/reports");
+    authService.me.mockResolvedValue(manager);
+    venueService.managed.mockResolvedValue([{ id: 70, name: "سالن مجاز", access: { view: true, report: true } }]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "امسال تا امروز" }));
+    await waitFor(() => expect(managementService.report).toHaveBeenLastCalledWith(70, {
+      start: "2026-03-21", end: "2026-12-17", cash_days: "1",
+    }));
+    expect(await screen.findByText("بازهٔ گزارش: 1 حمل 1405 تا 26 قوس 1405")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });

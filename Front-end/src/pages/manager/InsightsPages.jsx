@@ -4,8 +4,10 @@ import { EmptyState, MetricCard } from "../../components/ui";
 import { managementService } from "../../services/managementService";
 import {
   addGregorianDays,
+  gregorianFromSolar,
   kabulToday,
   solarLabel,
+  solarParts,
 } from "../../utils/solarDate";
 import {
   bookingSourceLabel,
@@ -149,8 +151,16 @@ export function ManagerDashboardPage() {
 
 export function ReportsPage() {
   const scope = useVenueScope();
-  const [start, setStart] = useState(addGregorianDays(kabulToday(), -29));
-  const [end, setEnd] = useState(kabulToday());
+  const [{ start, end }, setRange] = useState(() => {
+    const end = kabulToday();
+    return { start: addGregorianDays(end, -29), end };
+  });
+  const choosePeriod = (period) => {
+    const today = kabulToday();
+    const { year, month } = solarParts(today);
+    const first = period === "day" ? today : gregorianFromSolar(year, period === "month" ? month : 1, 1);
+    if (first) setRange({ start: first, end: today });
+  };
   const [selection, setSelection] = useState(null);
   const venueId = scope.venue?.id;
   const court = selection && selection.venueId === venueId ? selection.court : "";
@@ -210,9 +220,14 @@ export function ReportsPage() {
           چاپ / ذخیره PDF
         </button>
       </ScopeHeader>
+      <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="بازه‌های سریع گزارش">
+        <button type="button" className="button button-dark" onClick={() => choosePeriod("day")}>امروز</button>
+        <button type="button" className="button button-dark" onClick={() => choosePeriod("month")}>این ماه تا امروز</button>
+        <button type="button" className="button button-dark" onClick={() => choosePeriod("year")}>امسال تا امروز</button>
+      </div>
       <section className="dashboard-card report-filters">
-        <SolarDateInput label="از تاریخ" value={start} onChange={setStart} />
-        <SolarDateInput label="تا تاریخ" value={end} onChange={setEnd} />
+        <SolarDateInput label="از تاریخ" value={start} onChange={(date) => setRange((range) => ({ ...range, start: date }))} />
+        <SolarDateInput label="تا تاریخ" value={end} onChange={(date) => setRange((range) => ({ ...range, end: date }))} />
         <label>
           زمین
           <select
@@ -234,6 +249,7 @@ export function ReportsPage() {
       ) : (
         data && (
           <div className="report-print">
+            <p className="muted">بازهٔ گزارش: {solarLabel(start)} تا {solarLabel(end)}</p>
             <div className="metric-grid">
               <MetricCard
                 label="تعداد رزرو"
