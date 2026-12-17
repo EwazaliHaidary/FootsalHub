@@ -11,7 +11,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { EmptyState, MetricCard, Modal, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
@@ -73,13 +73,13 @@ function selectVenue(venues, selectedVenueId) {
   );
 }
 
-function VenuePicker({ venues, value, onChange }) {
+function VenuePicker({ venues, value, onChange, disabled = false }) {
   if (venues.length < 2) return null;
 
   return (
     <label className="select-control venue-picker">
       <span className="sr-only">انتخاب سالن</span>
-      <select value={value || localStorage.getItem("futsalhub-venue") || venues[0].id} onChange={(event) => { localStorage.setItem("futsalhub-venue", event.target.value); onChange(event.target.value); }}>
+      <select disabled={disabled} value={value || localStorage.getItem("futsalhub-venue") || venues[0].id} onChange={(event) => { localStorage.setItem("futsalhub-venue", event.target.value); onChange(event.target.value); }}>
         {venues.map((venue) => (
           <option key={venue.id} value={venue.id}>
             {venue.name}
@@ -357,25 +357,30 @@ export function VenueManagementPage() {
   const client = useQueryClient();
   const [selectedVenueId, setSelectedVenueId] = useState("");
   const [draft, setDraft] = useState(null);
-  const [imageFile, setImageFile] = useState(null);
-  const [logoFile, setLogoFile] = useState(null);
+  const writing = useRef(false);
   const venue = selectVenue(venues, selectedVenueId);
+  const scoped = draft?.venueId === venue?.id ? draft : null;
+  const imageFile = scoped?.imageFile ?? null;
+  const logoFile = scoped?.logoFile ?? null;
+  const patchDraft = (changes) => setDraft((old) =>
+    ({ ...(old?.venueId === venue.id ? old : {}), ...changes, venueId: venue.id }));
 
   const save = useMutation({
     mutationFn: ({ id, payload }) => venueService.updateManaged(id, payload),
-    onSuccess: () => {
+    networkMode: "always",
+    retry: false,
+    onSettled: () => { writing.current = false; },
+    onSuccess: (_data, { id }) => {
       for (const key of ["venues", "featured-venues", "venue"]) client.invalidateQueries({ queryKey: [key] });
       client.invalidateQueries({ queryKey: ["managed-venues"] });
-      setDraft(null);
-      setImageFile(null);
-      setLogoFile(null);
+      setDraft((old) => old?.venueId === id ? null : old);
     },
   });
 
   if (isLoading) return <p className="loading-copy">در حال بارگذاری سالن…</p>;
   if (!venue) return <EmptyManagedVenue />;
 
-  const values = draft || {
+  const values = scoped?.values ?? {
     name: venue.name,
     description: venue.description || "",
     phone_number: venue.phone_number,
@@ -390,11 +395,12 @@ export function VenueManagementPage() {
 
   const updateField = (event) => {
     const { name, type, checked, value } = event.target;
-    setDraft({ ...values, [name]: type === "checkbox" ? checked : value });
+    patchDraft({ values: { ...values, [name]: type === "checkbox" ? checked : value } });
   };
 
   const saveVenue = (event) => {
     event.preventDefault();
+    if (writing.current || save.isPending) return;
     const payload = imageFile || logoFile ? new FormData() : { ...values, latitude: values.latitude || null, longitude: values.longitude || null };
 
     if (imageFile || logoFile) {
@@ -405,6 +411,7 @@ export function VenueManagementPage() {
       if (logoFile) payload.append("logo", logoFile);
     }
 
+    writing.current = true;
     save.mutate({ id: venue.id, payload });
   };
 
@@ -419,11 +426,11 @@ export function VenueManagementPage() {
         <VenuePicker
           venues={venues}
           value={selectedVenueId}
+          disabled={save.isPending}
           onChange={(id) => {
+            if (writing.current) return;
             setSelectedVenueId(id);
             setDraft(null);
-            setImageFile(null);
-            setLogoFile(null);
           }}
         />
       </div>
@@ -497,12 +504,13 @@ export function VenueManagementPage() {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(event) => setImageFile(event.target.files?.[0] || null)}
+                disabled={save.isPending}
+                onChange={(event) => patchDraft({ imageFile: event.target.files?.[0] || null })}
               />
             </label>
-            <label>نشان سالن<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setLogoFile(event.target.files?.[0] || null)} /></label>
+            <label>نشان سالن<input type="file" accept="image/jpeg,image/png,image/webp" disabled={save.isPending} onChange={(event) => patchDraft({ logoFile: event.target.files?.[0] || null })} /></label>
           </div>
-          {save.isError && <p className="form-error">{errorMessage(save.error)}</p>}
+          {save.isError && <p className="form-error" role="alert">{errorMessage(save.error)}</p>}
           <button className="button button-primary" disabled={save.isPending}>
             <ImageUp size={17} /> {save.isPending ? "در حال ذخیره…" : "ذخیره سالن"}
           </button>

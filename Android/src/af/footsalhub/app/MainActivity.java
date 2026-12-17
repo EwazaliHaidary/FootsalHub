@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.media.MediaScannerConnection;
 import android.provider.MediaStore;
+import android.provider.DocumentsContract;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsetsController;
@@ -24,6 +25,7 @@ import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
@@ -43,12 +45,14 @@ public final class MainActivity extends Activity {
     private static final String SAVE = "fh-save-png:";
     private static final String CHANGE_SERVER = "fh-change-server";
     private static final int WRITE_RECEIPT = 4;
+    private static final int PICK_VENUE_IMAGE = 6;
     private static final String PENDING_RECEIPT = "pendingReceiptToken";
     private static final String PENDING_NAME = "pendingReceiptName";
     private static final String DEMO_READ = "fh-demo-sqlite-read-v1";
     private static final String DEMO_WRITE = "fh-demo-sqlite-write-v1";
     private DemoState demoState;
     private WebView web;
+    private ValueCallback<Uri[]> pendingVenueImage;
     private FrameLayout canvas;
     private PendingReceipt receipts;
     private String receiptToken;
@@ -150,6 +154,7 @@ public final class MainActivity extends Activity {
     }
 
     private void discardWebView() {
+        completeVenueImage(null);
         if (web == null) return;
         WebView previous = web;
         web = null;
@@ -218,6 +223,26 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    FileChooserParams request) {
+                if (!venueImagePage(view) || pendingVenueImage != null
+                        || request.getMode() != FileChooserParams.MODE_OPEN || request.isCaptureEnabled()
+                        || !VenueImagePolicy.asksForVenueImages(request.getAcceptTypes())) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
+                pendingVenueImage = callback;
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, VenueImagePolicy.allowedTypes())
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivityForResult(pick, PICK_VENUE_IMAGE); }
+                catch (RuntimeException unavailable) {
+                    completeVenueImage(null);
+                    Toast.makeText(MainActivity.this, "انتخاب‌گر عکس در دسترس نیست.", Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
             @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
                 if (!withinBundle(Uri.parse(url))) { result.cancel(); return true; }
                 new AlertDialog.Builder(MainActivity.this).setMessage(message)
@@ -283,6 +308,46 @@ public final class MainActivity extends Activity {
         canvas.addView(web, new FrameLayout.LayoutParams(-1, -1));
         web.requestFocus(View.FOCUS_DOWN);
         if (AppConfig.DEMO || state == null || web.restoreState(state) == null) web.loadUrl(serverOrigin + ROOT + "index.html");
+    }
+
+    private boolean venueImagePage(WebView view) {
+        if (AppConfig.DEMO || view == null || view != web || view.getUrl() == null) return false;
+        Uri here = Uri.parse(view.getUrl());
+        return sameOrigin(here) && (ROOT + "index.html").equals(here.getEncodedPath())
+            && VenueImagePolicy.managerVenueRoute(here.getFragment());
+    }
+
+    private void completeVenueImage(Uri uri) {
+        ValueCallback<Uri[]> callback = pendingVenueImage;
+        pendingVenueImage = null;
+        if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_VENUE_IMAGE || pendingVenueImage == null) return;
+        if (result != RESULT_OK || data == null || !venueImagePage(web)) {
+            completeVenueImage(null);
+            return;
+        }
+        Uri selected = data.getData();
+        android.content.ClipData clip = data.getClipData();
+        if (clip != null) {
+            Uri only = clip.getItemCount() == 1 ? clip.getItemAt(0).getUri() : null;
+            if (only == null || (selected != null && !selected.equals(only))) selected = null;
+            else selected = only;
+        }
+        try {
+            if (selected == null || !"content".equals(selected.getScheme())
+                    || !DocumentsContract.isDocumentUri(this, selected)
+                    || checkUriPermission(selected, android.os.Process.myPid(), android.os.Process.myUid(),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED
+                    || !VenueImagePolicy.isVenueImageMime(getContentResolver().getType(selected))) {
+                Toast.makeText(this, "فقط یک عکس JPG، PNG یا WebP از Files انتخاب کنید.", Toast.LENGTH_LONG).show();
+                selected = null;
+            }
+        } catch (RuntimeException invalid) { selected = null; }
+        completeVenueImage(selected);
     }
 
     private boolean sameOrigin(Uri url) {
