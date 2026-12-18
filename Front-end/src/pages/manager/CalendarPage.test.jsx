@@ -19,10 +19,11 @@ const slot = (price, status = "available") => ({ start_at: start, end_at: "2027-
 const tender = (value) => new Intl.NumberFormat("fa-AF").format(value);
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
-function showCalendar(){
+function showCalendar({ bookings = [], courtsError = null } = {}){
   venueService.courts.mockResolvedValue([{ id: 7, name: "زمین آزمایشی", schedules: [] }]);
   venueService.exceptions.mockResolvedValue([]);
-  bookingService.managed.mockResolvedValue([]);
+  if (courtsError) venueService.courts.mockRejectedValueOnce(courtsError);
+  bookingService.managed.mockImplementation(() => Promise.resolve(bookings));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><BookingCalendarPage /></QueryClientProvider>);
   return client;
@@ -100,4 +101,42 @@ test("a refreshed quote disables a calendar dialog until the manager reselects",
   await waitFor(() => expect(within(dialog).getByRole("button", {name: "ثبت رزرو"})).toBeDisabled());
   expect(within(dialog).getByRole("status")).toHaveTextContent("دوباره انتخاب");
   expect(bookingService.createManual).not.toHaveBeenCalled();
+});
+
+test("the week does not claim zero bookings before the request finishes or when it fails", async () => {
+  let fail;
+  const pending = new Promise((_, reject) => { fail = reject; });
+  bookingService.managed.mockResolvedValueOnce([]).mockImplementationOnce(() => pending);
+  bookingService.availability.mockResolvedValue([]);
+  showCalendar();
+  await screen.findByText("رزروی برای این روز ثبت نشده است");
+  fireEvent.click(screen.getByRole("button", { name: "هفتگی" }));
+  expect(await screen.findByText("در حال دریافت رزروهای این بازه…")).toBeInTheDocument();
+  expect(screen.queryByText(/رزرو تأییدشده/)).not.toBeInTheDocument();
+  await act(async () => fail(new Error("unavailable")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("رزروهای این بازه دریافت نشد");
+  expect(screen.queryByText(/رزرو تأییدشده/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره: رزروهای این بازه" }));
+  expect(await screen.findAllByText(/0 رزرو تأییدشده/)).toHaveLength(7);
+});
+
+test("failed availability is not a closed day and the manager can retry without losing the bookings panel", async () => {
+  bookingService.availability.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue([slot("500.00")]);
+  showCalendar();
+  expect(await screen.findByRole("alert")).toHaveTextContent("زمان‌های زمین دریافت نشد");
+  expect(screen.queryByText("این روز بسته است یا زمانی تعریف نشده است")).not.toBeInTheDocument();
+  expect(await screen.findByText("رزروی برای این روز ثبت نشده است")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره: زمان‌های زمین" }));
+  expect(await screen.findByRole("button", { name: /آزاد · ثبت رزرو/ })).not.toBeDisabled();
+});
+
+test("a failed courts request does not say no courts are registered", async () => {
+  bookingService.availability.mockResolvedValue([slot("500.00")]);
+  showCalendar({ courtsError: new Error("unavailable") });
+  expect(await screen.findByRole("alert")).toHaveTextContent("زمین‌ها دریافت نشد");
+  expect(screen.getByLabelText("زمین")).toBeDisabled();
+  expect(screen.queryByText("زمینی ثبت نشده است")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره: زمین‌ها" }));
+  expect(await screen.findByRole("button", { name: /آزاد · ثبت رزرو/ })).not.toBeDisabled();
+  expect(screen.getByLabelText("زمین")).not.toBeDisabled();
 });
