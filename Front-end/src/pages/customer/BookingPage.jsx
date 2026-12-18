@@ -20,7 +20,7 @@ import {
 import { z } from "zod";
 import { demoClient } from "../../mobile/platform";
 import { usesNativeDemoStorage } from "../../mobile/demoStorage";
-import { hasQuote, isBookableSlot, quotedPriceLabel } from "../../utils/slotQuote";
+import { hasQuote, isBookableSlot, quotedPriceLabel, sameSlotQuote } from "../../utils/slotQuote";
 import { normalizeAfghanMobile } from "../../utils/afghanMobile";
 import { useAuth } from "../../hooks/useAuth";
 import { SaveReservationImage } from "../../components/ReservationCard";
@@ -95,6 +95,7 @@ export default function BookingPage() {
   const [selectedStart, setSelectedStart] = useState(() =>
     validLinkDay && /^[1-9][0-9]*$/.test(params.get("court") || "") ? params.get("start") : null,
   );
+  const [selectedQuote, setSelectedQuote] = useState(null);
   const { data: profile } = useQuery({ queryKey: ["profile", user?.id], queryFn: authService.profile, enabled: Boolean(user) });
   const {
     getValues,
@@ -129,11 +130,12 @@ export default function BookingPage() {
     retry: false,
     refetchOnReconnect: true,
   });
-  // Restore only a currently available slot and use the server's current quote.
+  // Restore the time from the link, not the customer's consent to a price.
   const candidate = slotsError || !requestedCourt ? null : slots.find(
     (item) => item.start_at === selectedStart,
   );
   const slot = candidate && isBookableSlot(candidate) ? candidate : null;
+  const quoteConfirmed = sameSlotQuote(selectedQuote, slot);
   const missingQuotes = !slotsError && slots.some((item) => item.status === "available" && !hasQuote(item.price));
   const bookingSearch = new URLSearchParams({ date });
   if (court) bookingSearch.set("court", String(court.id));
@@ -160,6 +162,7 @@ export default function BookingPage() {
     onError: (error) => {
       if (error.response?.status === 409) {
         setSelectedStart(null);
+        setSelectedQuote(null);
         queryClient.invalidateQueries({
           queryKey: ["availability", courtId, date],
         });
@@ -167,7 +170,7 @@ export default function BookingPage() {
     },
   });
   const submit = (form) => {
-    if (!user || submitLocked.current || createBooking.isPending || !court || !slot) return;
+    if (!user || submitLocked.current || createBooking.isPending || !court || !quoteConfirmed) return;
     const parsed = schema.safeParse(form);
     if (!parsed.success) {
       parsed.error.issues.forEach((issue) =>
@@ -216,6 +219,7 @@ export default function BookingPage() {
                       if (submitLocked.current) return;
                       setSelectedCourt(item.id);
                       setSelectedStart(null);
+                      setSelectedQuote(null);
                       createBooking.reset();
                     }}
                     aria-pressed={courtId === item.id}
@@ -243,6 +247,7 @@ export default function BookingPage() {
                   if (!submitLocked.current && validBookingDate(value, kabulToday())) {
                     setDate(value);
                     setSelectedStart(null);
+                    setSelectedQuote(null);
                     createBooking.reset();
                   }
                 }}
@@ -277,6 +282,13 @@ export default function BookingPage() {
                   {selectedStart && requestedCourt && !slot && candidate?.status !== "available" && (
                     <p role="status" className="muted">زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.</p>
                   )}
+                  {slot && !quoteConfirmed && (
+                    <p role="status" className="muted">
+                      {selectedQuote
+                        ? "قیمت این زمان تغییر کرده است. برای تأیید قیمت تازه، همین زمان را دوباره انتخاب کنید."
+                        : "زمان قبلی هنوز خالی است. برای تأیید قیمت فعلی، همان زمان را انتخاب کنید."}
+                    </p>
+                  )}
                   {missingQuotes && <div className="my-2">
                     <p className="muted">زمان بدون قیمت قابل رزرو نیست. قیمت‌ها را دوباره دریافت کنید.</p>
                     <button type="button" className="text-link" disabled={createBooking.isPending} onClick={() => refetch()}>
@@ -288,21 +300,22 @@ export default function BookingPage() {
                       <button
                         type="button"
                         key={item.start_at}
-                        className={`slot-choice ${slot?.start_at === item.start_at ? "selected" : ""}`}
+                        className={`slot-choice ${quoteConfirmed && slot?.start_at === item.start_at ? "selected" : ""}`}
                         disabled={!isBookableSlot(item) || createBooking.isPending}
                         onClick={() => {
                           if (submitLocked.current) return;
                           setSelectedCourt(court.id);
                           setSelectedStart(item.start_at);
+                          setSelectedQuote({ start_at: item.start_at, status: item.status, price: item.price });
                           createBooking.reset();
                         }}
-                        aria-pressed={slot?.start_at === item.start_at}
+                        aria-pressed={quoteConfirmed && slot?.start_at === item.start_at}
                       >
                         <strong>
                           {timeLabel(item.start_at)} – {timeLabel(item.end_at)}
                         </strong>
                         <small>
-                          {slot?.start_at === item.start_at
+                          {quoteConfirmed && slot?.start_at === item.start_at
                             ? "انتخاب شده"
                             : item.status === "available"
                               ? "خالی"
@@ -403,7 +416,7 @@ export default function BookingPage() {
             <button
               className="button button-primary button-full"
               type="submit"
-              disabled={!slot || createBooking.isPending}
+              disabled={!quoteConfirmed || createBooking.isPending}
             >
               {createBooking.isPending ? "در حال ثبت رزرو…" : "ثبت رزرو"}{" "}
               <ArrowLeft size={17} />

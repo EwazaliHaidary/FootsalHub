@@ -63,7 +63,7 @@ function LoginDestination() {
 
 function renderBooking(entry) {
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={query}>
+  render(<QueryClientProvider client={query}>
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/book/:slug" element={<BookingPage />} />
@@ -71,6 +71,7 @@ function renderBooking(entry) {
       </Routes>
     </MemoryRouter>
   </QueryClientProvider>);
+  return query;
 }
 
 const resumedSlot = {
@@ -103,8 +104,12 @@ test.each(["available", "reserved"])("post-auth selection reflects the current %
   bookingService.availability.mockResolvedValue([{ ...resumedSlot, status }]);
   renderBooking(`${entry}&start=${encodeURIComponent(resumedSlot.start_at)}`);
   if (status === "available") {
-    expect(await screen.findByRole("button", { name: /۸۵۰ افغانی/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
+    const time = await screen.findByRole("button", { name: /۸۵۰ افغانی/ });
+    const submit = screen.getByRole("button", { name: "ثبت رزرو" });
+    expect(submit).toBeDisabled();
+    expect(time).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(time);
+    expect(submit).toBeEnabled();
   } else {
     expect(await screen.findByText("زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.")).toBeVisible();
     expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
@@ -215,7 +220,7 @@ test("every available time shows its own quoted price before selection", async (
   expect(bookingService.create).not.toHaveBeenCalled();
 });
 
-test("a resumed slot without a valid server quote cannot be booked until refreshed", async () => {
+test("a resumed slot without a valid server quote requires a refresh and explicit confirmation", async () => {
   venueService.getBySlug.mockResolvedValue(fixtureVenue);
   bookingService.availability.mockResolvedValueOnce([
     { ...resumedSlot, status: "available", price: undefined },
@@ -231,7 +236,10 @@ test("a resumed slot without a valid server quote cannot be booked until refresh
   expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
   expect(bookingService.create).not.toHaveBeenCalled();
   fireEvent.click(retry);
-  expect(await screen.findByRole("button", { name: /۸۵۰ افغانی/ })).toHaveAttribute("aria-pressed", "true");
+  const refreshed = await screen.findByRole("button", { name: /۸۵۰ افغانی/ });
+  expect(refreshed).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeDisabled();
+  fireEvent.click(refreshed);
   expect(screen.getByRole("button", { name: "ثبت رزرو" })).toBeEnabled();
 });
 
@@ -245,4 +253,32 @@ test("a confirmed zero server quote is selectable and not replaced with a base c
   fireEvent.change(screen.getByLabelText("شماره تماس"), { target: { value: "0791234562" } });
   fireEvent.click(screen.getByRole("button", { name: "ثبت رزرو" }));
   await waitFor(() => expect(bookingService.create.mock.calls[0]?.[0]).toMatchObject({ quoted_price: "0.00" }));
+});
+
+test("a background refresh cannot change the confirmed fee without another selection", async () => {
+  venueService.getBySlug.mockResolvedValue(fixtureVenue);
+  const original = { ...resumedSlot, price: "0.00", status: "available" };
+  bookingService.availability.mockResolvedValue([original]);
+  bookingService.create.mockResolvedValue({ id: 42 });
+  const query = renderBooking(entry);
+  fireEvent.click(await screen.findByRole("button", { name: /خالی.*۰ افغانی/ }));
+  fireEvent.change(screen.getByLabelText("نام و تخلص"), { target: { value: "Fixture Customer" } });
+  fireEvent.change(screen.getByLabelText("شماره تماس"), { target: { value: "0791234562" } });
+  const submit = screen.getByRole("button", { name: "ثبت رزرو" });
+  expect(submit).toBeEnabled();
+  await act(async () => query.setQueriesData({ queryKey: ["availability"] }, [{ ...original, price: "0" }]));
+  expect(submit).toBeEnabled();
+  await act(async () => query.setQueriesData({ queryKey: ["availability"] }, [{ ...original, price: "800.00" }]));
+  expect(await screen.findByText(/برای تأیید قیمت تازه/)).toBeVisible();
+  expect(submit).toBeDisabled();
+  expect(screen.getByLabelText("شماره تماس")).toHaveValue("0791234562");
+  fireEvent.submit(submit.closest("form"));
+  await act(async () => {});
+  expect(bookingService.create).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /خالی.*۸۰۰ افغانی/ }));
+  fireEvent.click(submit);
+  await waitFor(() => expect(bookingService.create).toHaveBeenCalledTimes(1));
+  expect(bookingService.create.mock.calls[0][0]).toMatchObject({
+    quoted_price: "800.00", start_at: resumedSlot.start_at, customer_phone: "0791234562",
+  });
 });
