@@ -108,7 +108,12 @@ test.each(["available", "reserved"])("post-auth selection reflects the current %
     const submit = screen.getByRole("button", { name: "ثبت رزرو" });
     expect(submit).toBeDisabled();
     expect(time).toHaveAttribute("aria-pressed", "false");
+    expect(time).toHaveAttribute("data-quote-review");
+    expect(time).toHaveAccessibleDescription(/۲۰:۰۰.*۸۵۰ افغانی/);
+    expect(screen.getByRole("status")).toHaveTextContent("۸۵۰ افغانی");
     fireEvent.click(time);
+    expect(time).not.toHaveAttribute("data-quote-review");
+    expect(time).toHaveAttribute("aria-pressed", "true");
     expect(submit).toBeEnabled();
   } else {
     expect(await screen.findByText("زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.")).toBeVisible();
@@ -269,7 +274,12 @@ test("a background refresh cannot change the confirmed fee without another selec
   await act(async () => query.setQueriesData({ queryKey: ["availability"] }, [{ ...original, price: "0" }]));
   expect(submit).toBeEnabled();
   await act(async () => query.setQueriesData({ queryKey: ["availability"] }, [{ ...original, price: "800.00" }]));
-  expect(await screen.findByText(/برای تأیید قیمت تازه/)).toBeVisible();
+  const notice = await screen.findByText(/برای تأیید قیمت تازه/);
+  expect(notice).toBeVisible();
+  expect(notice).toHaveTextContent(/۲۰:۰۰.*۸۰۰ افغانی/);
+  const reviewed = screen.getByRole("button", { name: /۸۰۰ افغانی.*نیاز به تأیید قیمت/ });
+  expect(reviewed).toHaveAccessibleDescription(/برای تأیید قیمت تازه/);
+  expect(reviewed).toHaveAttribute("aria-pressed", "false");
   expect(submit).toBeDisabled();
   expect(screen.getByLabelText("شماره تماس")).toHaveValue("0791234562");
   fireEvent.submit(submit.closest("form"));

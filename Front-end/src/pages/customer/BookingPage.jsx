@@ -283,10 +283,12 @@ export default function BookingPage() {
                     <p role="status" className="muted">زمان قبلی دیگر خالی نیست. زمان دیگری انتخاب کنید.</p>
                   )}
                   {slot && !quoteConfirmed && (
-                    <p role="status" className="muted">
+                    <p id="slot-quote-review" role="status" className="muted">
                       {selectedQuote
-                        ? "قیمت این زمان تغییر کرده است. برای تأیید قیمت تازه، همین زمان را دوباره انتخاب کنید."
-                        : "زمان قبلی هنوز خالی است. برای تأیید قیمت فعلی، همان زمان را انتخاب کنید."}
+                        ? "قیمت این زمان تغییر کرده است. برای تأیید قیمت تازه، زمان مشخص‌شده را دوباره انتخاب کنید."
+                        : "زمان قبلی هنوز خالی است. برای تأیید قیمت فعلی، زمان مشخص‌شده را انتخاب کنید."}
+                      {" "}<bdi>{timeLabel(slot.start_at)} – {timeLabel(slot.end_at)}</bdi>
+                      {" · "}<strong>{quotedPriceLabel(slot.price)}</strong>
                     </p>
                   )}
                   {missingQuotes && <div className="my-2">
@@ -301,6 +303,8 @@ export default function BookingPage() {
                         type="button"
                         key={item.start_at}
                         className={`slot-choice ${quoteConfirmed && slot?.start_at === item.start_at ? "selected" : ""}`}
+                        data-quote-review={!quoteConfirmed && slot?.start_at === item.start_at ? "" : undefined}
+                        aria-describedby={!quoteConfirmed && slot?.start_at === item.start_at ? "slot-quote-review" : undefined}
                         disabled={!isBookableSlot(item) || createBooking.isPending}
                         onClick={() => {
                           if (submitLocked.current) return;
@@ -324,6 +328,7 @@ export default function BookingPage() {
                                 : "زمان گذشته"}
                         </small>
                         {item.status === "available" && <small className="slot-price">{quotedPriceLabel(item.price)}</small>}
+                        {!quoteConfirmed && slot?.start_at === item.start_at && <small className="slot-quote-label">نیاز به تأیید قیمت</small>}
                       </button>
                     ))}
                   </div>

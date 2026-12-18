@@ -29,3 +29,15 @@
 }
 
 .slot-choice .slot-price { color: inherit; font-weight: 700; }
+
+.slot-choice[data-quote-review] {
+  outline: 2px dashed currentColor;
+  outline-offset: -4px;
+}
+.slot-choice[data-quote-review]:focus-visible {
+  outline-style: solid;
+}
+.slot-choice .slot-quote-label {
+  color: inherit;
+  font-weight: 700;
+}
