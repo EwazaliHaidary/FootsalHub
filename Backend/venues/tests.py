@@ -1,4 +1,9 @@
-from django.test import TestCase
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -93,6 +98,43 @@ class VenueAPITests(TestCase):
 
     def authenticate(self, user):
         self.client.force_authenticate(user)
+
+    def test_cover_photos_stay_with_their_own_venue_even_with_the_same_filename(self):
+        def photo(color):
+            buffer = BytesIO()
+            Image.new("RGB", (32, 24), color).save(buffer, format="PNG")
+            content = buffer.getvalue()
+            return content, SimpleUploadedFile("cover.png", content, content_type="image/png")
+
+        with TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            covers = []
+            for venue, manager, color in (
+                (self.venue_a, self.manager, (210, 30, 70)),
+                (self.venue_b, self.other_manager, (20, 130, 220)),
+            ):
+                VenueMembership.objects.filter(venue=venue, user=manager).update(is_primary_manager=True)
+                self.authenticate(manager)
+                content, upload = photo(color)
+                response = self.client.patch(
+                    f"/api/venues/manage/{venue.pk}/", {"image": upload}, format="multipart"
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+                covers.append((response.data["image_url"], content))
+
+            self.assertNotEqual(covers[0][0], covers[1][0])
+            self.authenticate(self.other_manager)
+            _, denied = photo((64, 64, 64))
+            response = self.client.patch(
+                f"/api/venues/manage/{self.venue_a.pk}/", {"image": denied}, format="multipart"
+            )
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+            public = APIClient()
+            for venue, (url, content) in zip((self.venue_a, self.venue_b), covers):
+                self.assertEqual(public.get(f"/api/venues/{venue.slug}/").data["image_url"], url)
+                venue.refresh_from_db()
+                with venue.image.open("rb") as stored:
+                    self.assertEqual(stored.read(), content)
 
     def test_public_list_only_returns_active_venues_and_supports_city_filter(self):
         response = self.client.get("/api/venues/?city=Kabul")
