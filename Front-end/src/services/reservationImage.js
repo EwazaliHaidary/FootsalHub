@@ -109,7 +109,7 @@ export async function downloadReservationPng(fields, reference) {
       reader.readAsDataURL(blob);
     });
     if (window.prompt(`fh-save-png:${filename}`, encoded) !== "ok") throw new Error("PNG unavailable");
-    return;
+    return "android-requested";
   }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -122,4 +122,5 @@ export async function downloadReservationPng(fields, reference) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
+  return "browser-requested";
 }
