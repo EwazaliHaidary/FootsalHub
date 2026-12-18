@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { announcementService } from "../services/announcementService";
+import { addGregorianDays, kabulToday } from "../utils/solarDate";
 
 export function AnnouncementPages({ data, page, setPage, busy }) {
   if (page === 1 && !data?.next) return null;
@@ -12,9 +13,33 @@ export function AnnouncementPages({ data, page, setPage, busy }) {
 }
 
 export default function VenueAnnouncementList({ slug }) {
+  const [day, setDay] = useState(kabulToday);
+  useEffect(() => {
+    let timer;
+    const sync = () => {
+      window.clearTimeout(timer);
+      const today = kabulToday();
+      setDay(today);
+      const midnight = Date.parse(`${addGregorianDays(today, 1)}T00:00:00+04:30`);
+      timer = window.setTimeout(sync, Math.max(1, midnight - Date.now()));
+    };
+    // Recheck on resume: Android WebView or a browser may suspend timers.
+    timer = window.setTimeout(sync, 0);
+    window.addEventListener("pageshow", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  return <DailyAnnouncementList key={`${slug}:${day}`} slug={slug} day={day} />;
+}
+
+function DailyAnnouncementList({ slug, day }) {
   const [page, setPage] = useState(1);
   const query = useQuery({
-    queryKey: ["public-announcements", slug, page],
+    queryKey: ["public-announcements", slug, day, page],
     queryFn: () => announcementService.publicList(slug, page),
     staleTime: 0,
     networkMode: "always",
