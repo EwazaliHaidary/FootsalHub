@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.Manifest;
 import android.content.ContentValues;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -445,7 +446,7 @@ public final class MainActivity extends Activity {
             boolean saved = false;
             try (InputStream png = receipts.open(token)) {
                 if (name == null || !name.matches("footsalhub-booking-[a-zA-Z0-9-]{1,80}\\.png")) throw new IOException("Invalid receipt name");
-                if (Build.VERSION.SDK_INT >= 29) saveModernReceipt(png, name);
+                if (Build.VERSION.SDK_INT >= 29) saveModernReceipt(getContentResolver(), png, name);
                 else saveLegacyReceipt(png, name);
                 saved = true;
             } catch (IOException | RuntimeException failure) {
@@ -464,23 +465,25 @@ public final class MainActivity extends Activity {
         }, "footsal-receipt").start();
     }
 
-    private void saveModernReceipt(InputStream png, String name) throws IOException {
+    private static void saveModernReceipt(ContentResolver resolver, InputStream png, String name) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
         values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/FootsalHub");
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
-        Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        // The combined external media volume is for reads; target the primary Pictures folder.
+        Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        Uri uri = resolver.insert(collection, values);
         if (uri == null) throw new IOException("Cannot create receipt");
         boolean committed = false;
         try {
-            try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) { copyReceipt(png, out); }
+            try (OutputStream out = resolver.openOutputStream(uri, "w")) { copyReceipt(png, out); }
             values.clear();
             values.put(MediaStore.Images.Media.IS_PENDING, 0);
-            if (getContentResolver().update(uri, values, null, null) != 1) throw new IOException("Cannot publish receipt");
+            if (resolver.update(uri, values, null, null) != 1) throw new IOException("Cannot publish receipt");
             committed = true;
         } finally {
-            if (!committed) try { getContentResolver().delete(uri, null, null); } catch (RuntimeException ignored) {}
+            if (!committed) try { resolver.delete(uri, null, null); } catch (RuntimeException ignored) {}
         }
     }
 
