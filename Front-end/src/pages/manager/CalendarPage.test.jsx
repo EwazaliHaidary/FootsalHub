@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BookingCalendarPage } from "./CalendarPage";
 import { bookingService } from "../../services/bookingService";
@@ -19,11 +19,17 @@ const slot = (price, status = "available") => ({ start_at: start, end_at: "2027-
 const tender = (value) => new Intl.NumberFormat("fa-AF").format(value);
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
-async function openBooking(){
+function showCalendar(){
   venueService.courts.mockResolvedValue([{ id: 7, name: "زمین آزمایشی", schedules: [] }]);
   venueService.exceptions.mockResolvedValue([]);
   bookingService.managed.mockResolvedValue([]);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BookingCalendarPage /></QueryClientProvider>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><BookingCalendarPage /></QueryClientProvider>);
+  return client;
+}
+
+async function openBooking(){
+  showCalendar();
   fireEvent.click(await screen.findByRole("button", { name: /آزاد · ثبت رزرو/ }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("نام مشتری"), { target: { value: "مشتری آزمایشی" } });
@@ -65,4 +71,33 @@ test("shows a non-conflict rejection inside the calendar dialog", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "ثبت رزرو" }));
   expect(await within(dialog).findByRole("alert")).toHaveTextContent("شماره معتبر نیست.");
   expect(bookingService.availability).toHaveBeenCalledTimes(1);
+});
+
+
+test("shows each calendar quote and blocks unavailable prices without treating zero as missing", async () => {
+  bookingService.availability.mockResolvedValue([
+    slot("0.00"),
+    { ...slot(null), start_at: "2027-05-03T17:30:00+04:30", end_at: "2027-05-03T19:00:00+04:30" },
+  ]);
+  showCalendar();
+  const noQuote = await screen.findByRole("button", { name: /قیمت در دسترس نیست/ });
+  expect(noQuote).toBeDisabled();
+  const free = screen.getByRole("button", { name: new RegExp(tender(0) + " افغانی") });
+  expect(free).not.toBeDisabled();
+  fireEvent.click(free);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(new RegExp(tender(0) + " افغانی"))).toBeInTheDocument();
+  expect(bookingService.createManual).not.toHaveBeenCalled();
+});
+
+test("a refreshed quote disables a calendar dialog until the manager reselects", async () => {
+  bookingService.availability.mockResolvedValue([slot("500.00")]);
+  const client = showCalendar();
+  fireEvent.click(await screen.findByRole("button", {name: /آزاد · ثبت رزرو/}));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("button", {name: "ثبت رزرو"})).not.toBeDisabled();
+  await act(async () => client.setQueriesData({ queryKey: ["calendar-slots"] }, [slot("800.00")]));
+  await waitFor(() => expect(within(dialog).getByRole("button", {name: "ثبت رزرو"})).toBeDisabled());
+  expect(within(dialog).getByRole("status")).toHaveTextContent("دوباره انتخاب");
+  expect(bookingService.createManual).not.toHaveBeenCalled();
 });

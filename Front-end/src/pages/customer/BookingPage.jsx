@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import { demoClient } from "../../mobile/platform";
 import { usesNativeDemoStorage } from "../../mobile/demoStorage";
+import { hasQuote, isBookableSlot, quotedPriceLabel } from "../../utils/slotQuote";
 import { normalizeAfghanMobile } from "../../utils/afghanMobile";
 import { useAuth } from "../../hooks/useAuth";
 import { SaveReservationImage } from "../../components/ReservationCard";
@@ -36,17 +37,6 @@ function validBookingDate(value, today) {
   const day = new Date(`${value}T12:00:00Z`);
   return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value;
 }
-// The API returns a decimal string. Zero is a valid quoted price; an absent
-// or malformed amount is never a reason to submit without explicit pricing.
-const hasQuote = (value) =>
-  (typeof value === "string" || typeof value === "number") &&
-  /^\d{1,10}(?:\.\d{1,2})?$/.test(String(value));
-const isBookableSlot = (item) => item.status === "available" && hasQuote(item.price);
-const quotedPriceLabel = (value) =>
-  hasQuote(value)
-    ? `${Number(value).toLocaleString("fa-AF")} افغانی`
-    : "قیمت در دسترس نیست";
-
 const dateLabel = (value) =>
   value ? solarLabel(value) : "تاریخ را انتخاب کنید";
 const timeLabel = (value) =>

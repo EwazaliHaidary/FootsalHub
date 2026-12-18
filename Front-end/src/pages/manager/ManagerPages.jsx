@@ -15,6 +15,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { EmptyState, MetricCard, Modal, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
+import { hasQuote, isBookableSlot, quotedPriceLabel, sameSlotQuote } from "../../utils/slotQuote";
 import { bookingService } from "../../services/bookingService";
 import { venueService } from "../../services/venueService";
 import { SolarDateInput } from "./Scope";
@@ -1070,10 +1071,11 @@ export function SchedulesPage() {
 
 function ManualBookingForm({ venues, onClose }) {
   const client = useQueryClient();
+  const submitLocked = useRef(false);
   const [selectedVenueId, setSelectedVenueId] = useState("");
   const [courtId, setCourtId] = useState("");
   const [date, setDate] = useState(today());
-  const [startAt, setStartAt] = useState("");
+  const [quotedSlot, setQuotedSlot] = useState(null);
   const [guest, setGuest] = useState({
     guest_name: "",
     guest_phone: "",
@@ -1092,10 +1094,18 @@ function ManualBookingForm({ venues, onClose }) {
     queryKey: ["availability", court?.id, date],
     queryFn: () => bookingService.availability(court.id, date),
     enabled: Boolean(court && date),
+    networkMode: "always",
+    retry: false,
   });
-  const selectedSlot = availability.data?.find((item) => item.start_at === startAt && item.status === "available");
+  const slotsReady = availability.fetchStatus === "idle" && availability.isSuccess;
+  const selectedSlot = availability.data?.find((item) => item.start_at === quotedSlot?.start_at);
+  const confirmedQuote = sameSlotQuote(quotedSlot, selectedSlot);
+  const missingQuotes = availability.data?.some((item) => item.status === "available" && !hasQuote(item.price));
   const create = useMutation({
-    mutationFn: bookingService.createManual,
+    mutationFn: (fields) => bookingService.createManual(fields),
+    networkMode: "always",
+    retry: false,
+    onSettled: () => { submitLocked.current = false; },
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["managed-bookings"] });
       client.invalidateQueries({ queryKey: ["availability", court?.id, date] });
@@ -1103,7 +1113,7 @@ function ManualBookingForm({ venues, onClose }) {
     },
     onError: (error) => {
       if (error.response?.status === 409) {
-        setStartAt("");
+        setQuotedSlot(null);
         client.invalidateQueries({ queryKey: ["availability", court?.id, date] });
       }
     },
@@ -1111,11 +1121,12 @@ function ManualBookingForm({ venues, onClose }) {
 
   const submit = (event) => {
     event.preventDefault();
-    if (!court || !selectedSlot || create.isPending) return;
+    if (!court || !slotsReady || !confirmedQuote || create.isPending || submitLocked.current) return;
+    submitLocked.current = true;
     const payload = {
       court_id: court.id,
-      start_at: startAt,
-      quoted_price: selectedSlot.price,
+      start_at: quotedSlot.start_at,
+      quoted_price: quotedSlot.price,
       notes: guest.notes,
       guest_name: guest.guest_name,
       guest_phone: guest.guest_phone,
@@ -1132,7 +1143,7 @@ function ManualBookingForm({ venues, onClose }) {
           onChange={(event) => {
             setSelectedVenueId(event.target.value);
             setCourtId("");
-            setStartAt("");
+            setQuotedSlot(null);
           }}
         >
           {venues.map((item) => (
@@ -1148,7 +1159,7 @@ function ManualBookingForm({ venues, onClose }) {
           value={courtId || court?.id || ""}
           onChange={(event) => {
             setCourtId(event.target.value);
-            setStartAt("");
+            setQuotedSlot(null);
           }}
         >
           {courts.data?.map((item) => (
@@ -1166,18 +1177,22 @@ function ManualBookingForm({ venues, onClose }) {
           value={date}
           onChange={(event) => {
             setDate(event.target.value);
-            setStartAt("");
+            setQuotedSlot(null);
           }}
           required
         />
       </label>
       <label>
         زمان خالی
-        <select value={startAt} onChange={(event) => setStartAt(event.target.value)} required>
+        <select disabled={!slotsReady || create.isPending} value={confirmedQuote ? quotedSlot.start_at : ""} onChange={(event) => {
+          const chosen = availability.data?.find((slot) => slot.start_at === event.target.value);
+          setQuotedSlot(isBookableSlot(chosen) ? chosen : null);
+          create.reset();
+        }} required>
           <option value="">زمانی را انتخاب کنید</option>
           {availability.data?.filter((slot) => slot.status === "available").map((slot) => (
-            <option key={slot.start_at} value={slot.start_at}>
-              {formatDateTime(slot.start_at)} · {Number(slot.price).toLocaleString("fa-AF")} افغانی
+            <option key={slot.start_at} value={slot.start_at} disabled={!isBookableSlot(slot)}>
+              {formatDateTime(slot.start_at)} · {quotedPriceLabel(slot.price)}
             </option>
           ))}
         </select>
@@ -1212,6 +1227,8 @@ function ManualBookingForm({ venues, onClose }) {
           onChange={(event) => setGuest({ ...guest, notes: event.target.value })}
         />
       </label>
+      {slotsReady && quotedSlot && !confirmedQuote && <p role="status">قیمت یا وضعیت نوبت تغییر کرده است. نوبت را دوباره انتخاب کنید.</p>}
+      {missingQuotes && slotsReady && <p role="status">بعضی نوبت‌ها قیمت معتبر ندارند. <button type="button" className="text-link" disabled={create.isPending} onClick={() => availability.refetch()}>دریافت دوبارهٔ قیمت‌ها</button></p>}
       {availability.isLoading && <p className="loading-copy">در حال بررسی زمان‌ها…</p>}
       {availability.isError && (
         <p className="form-error">{errorMessage(availability.error)}</p>
@@ -1219,7 +1236,7 @@ function ManualBookingForm({ venues, onClose }) {
       {create.isError && <p className="form-error">{errorMessage(create.error)}</p>}
       <button
         className="button button-primary"
-        disabled={create.isPending || availability.isLoading || !court || !selectedSlot}
+        disabled={create.isPending || !slotsReady || !court || !confirmedQuote}
       >
         {create.isPending ? "در حال ثبت…" : "ثبت رزرو تأییدشده"}
       </button>
