@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from threading import Barrier, Thread
 
@@ -341,3 +342,60 @@ class BookingConcurrencyTests(TransactionTestCase):
         self.assertFalse(second.is_alive())
         self.assertCountEqual(outcomes, [201, 409])
         self.assertEqual(Booking.objects.count(), 1)
+
+    def test_manager_walk_in_and_online_customer_cannot_book_same_slot(self):
+        customer = User.objects.create(username="race-online")
+        manager = User.objects.create(username="race-manager")
+        VenueMembership.objects.create(
+            venue=self.venue, user=manager, role=VenueMembership.Role.MANAGER,
+        )
+        self.court.price_90_minutes = 800
+        self.court.save(update_fields=["price_90_minutes"])
+
+        def get_slots():
+            response = APIClient().get("/api/bookings/availability/", {
+                "court_id": self.court.pk, "date": self.start_at.date().isoformat(),
+            })
+            self.assertEqual(response.status_code, 200)
+            return {datetime.fromisoformat(slot["start_at"]): slot
+                    for slot in response.data["available_slots"]}
+
+        neighbor = self.start_at + timedelta(minutes=90)
+        initial = get_slots()
+        self.assertEqual(initial[self.start_at]["price"], "800.00")
+        self.assertIn(neighbor, initial)
+        barrier = Barrier(2)
+
+        def reserve(user, path, contact):
+            close_old_connections()
+            try:
+                client = APIClient()
+                client.force_authenticate(user)
+                barrier.wait(timeout=5)
+                response = client.post(path, {
+                    "court_id": self.court.pk,
+                    "start_at": self.start_at.isoformat(),
+                    "quoted_price": initial[self.start_at]["price"],
+                    **contact,
+                }, format="json")
+                return response.status_code, response.data
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            online = pool.submit(reserve, customer, "/api/bookings/", {
+                "customer_name": "Online Customer", "customer_phone": "0791234567",
+            })
+            walk_in = pool.submit(reserve, manager, "/api/bookings/manage/manual/", {
+                "guest_name": "Walk-in Customer", "guest_phone": "0791234568",
+            })
+            outcomes = [online.result(timeout=15), walk_in.result(timeout=15)]
+        self.assertCountEqual([code for code, _ in outcomes], [201, 409])
+        rejected = next(data for code, data in outcomes if code == 409)
+        self.assertEqual(rejected["error"]["code"], "booking_conflict")
+        booking = Booking.objects.get(court=self.court)
+        self.assertEqual(booking.agreed_price, 800)
+        self.assertEqual(booking.created_by, customer if outcomes[0][0] == 201 else manager)
+        remaining = get_slots()
+        self.assertNotIn(self.start_at, remaining)
+        self.assertIn(neighbor, remaining)
