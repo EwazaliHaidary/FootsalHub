@@ -4,7 +4,6 @@ from django.contrib.auth import get_user_model
 from decimal import Decimal
 from django.db.models import Q
 from rest_framework import serializers
-from PIL import Image, UnidentifiedImageError
 
 from .models import (
     Court,
@@ -14,6 +13,7 @@ from .models import (
     VenueMembership,
 )
 from .permissions import can, membership_for
+from .photos import prepare_public_photo
 
 
 class CourtScheduleSerializer(serializers.ModelSerializer):
@@ -202,23 +202,10 @@ class VenueSerializer(serializers.ModelSerializer):
         return {"role": member.role if member else ("superuser" if user and user.is_superuser else None), **{capability: can(user, obj, capability) for capability in ("settings", "announcement", "court", "schedule", "booking", "cancel", "finance_view", "payment", "expense", "report", "staff")}}
 
     def validate_image(self, value):
-        if value.size > 2 * 1024 * 1024:
-            raise serializers.ValidationError("حجم تصویر باید حداکثر ۲ مگابایت باشد.")
-        content_type = getattr(value, "content_type", "")
-        if content_type not in {"image/jpeg", "image/png", "image/webp"}:
-            raise serializers.ValidationError("فقط تصویر JPEG، PNG یا WebP پذیرفته می‌شود.")
-        try:
-            image = Image.open(value)
-            if image.format not in {"JPEG", "PNG", "WEBP"}:
-                raise serializers.ValidationError("قالب تصویر معتبر نیست.")
-            image.verify()
-            value.seek(0)
-        except (UnidentifiedImageError, OSError, ValueError) as exc:
-            raise serializers.ValidationError("فایل تصویر معتبر نیست.") from exc
-        return value
+        return prepare_public_photo(value)
 
     def validate_logo(self, value):
-        return self.validate_image(value)
+        return prepare_public_photo(value)
 
     def get_image_url(self, obj):
         if not obj.image:

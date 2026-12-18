@@ -103,8 +103,7 @@ class VenueAPITests(TestCase):
         def photo(color):
             buffer = BytesIO()
             Image.new("RGB", (32, 24), color).save(buffer, format="PNG")
-            content = buffer.getvalue()
-            return content, SimpleUploadedFile("cover.png", content, content_type="image/png")
+            return SimpleUploadedFile("cover.png", buffer.getvalue(), content_type="image/png")
 
         with TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
             covers = []
@@ -114,27 +113,69 @@ class VenueAPITests(TestCase):
             ):
                 VenueMembership.objects.filter(venue=venue, user=manager).update(is_primary_manager=True)
                 self.authenticate(manager)
-                content, upload = photo(color)
+                upload = photo(color)
                 response = self.client.patch(
                     f"/api/venues/manage/{venue.pk}/", {"image": upload}, format="multipart"
                 )
                 self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
-                covers.append((response.data["image_url"], content))
+                covers.append((response.data["image_url"], color))
 
             self.assertNotEqual(covers[0][0], covers[1][0])
             self.authenticate(self.other_manager)
-            _, denied = photo((64, 64, 64))
+            denied = photo((64, 64, 64))
             response = self.client.patch(
                 f"/api/venues/manage/{self.venue_a.pk}/", {"image": denied}, format="multipart"
             )
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
             public = APIClient()
-            for venue, (url, content) in zip((self.venue_a, self.venue_b), covers):
+            for venue, (url, color) in zip((self.venue_a, self.venue_b), covers):
                 self.assertEqual(public.get(f"/api/venues/{venue.slug}/").data["image_url"], url)
                 venue.refresh_from_db()
                 with venue.image.open("rb") as stored:
-                    self.assertEqual(stored.read(), content)
+                    with Image.open(stored) as photo:
+                        self.assertEqual(photo.getpixel((0, 0)), color)
+
+    def test_public_cover_keeps_orientation_but_not_exif_or_original_filename(self):
+        with TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            self.authenticate(self.owner)
+            raw = BytesIO()
+            source = Image.new("RGB", (20, 32), (30, 100, 140))
+            tags = source.getexif()
+            tags[274] = 6  # View the portrait sensor image rotated clockwise.
+            tags[270] = "Synthetic private note"
+            source.save(raw, format="JPEG", exif=tags)
+            result = self.client.patch(
+                f"/api/venues/manage/{self.venue_a.pk}/",
+                {"image": SimpleUploadedFile("private-album-photo.jpg", raw.getvalue(), content_type="image/jpeg")},
+                format="multipart",
+            )
+            self.assertEqual(result.status_code, status.HTTP_200_OK, result.data)
+            self.assertRegex(result.data["image_url"], r"/venues/[a-f0-9]{32}\.jpg$")
+            self.venue_a.refresh_from_db()
+            with self.venue_a.image.open("rb") as stored, Image.open(stored) as image:
+                self.assertEqual(image.size, (32, 20))
+                self.assertFalse(image.getexif())
+
+    def test_public_logo_keeps_transparency_and_strips_metadata(self):
+        from PIL import PngImagePlugin
+
+        with TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            self.authenticate(self.owner)
+            raw = BytesIO()
+            tags = PngImagePlugin.PngInfo()
+            tags.add_text("Comment", "Synthetic private note")
+            Image.new("RGBA", (32, 20), (32, 60, 80, 80)).save(raw, format="PNG", pnginfo=tags)
+            result = self.client.patch(
+                f"/api/venues/manage/{self.venue_a.pk}/",
+                {"logo": SimpleUploadedFile("logo.png", raw.getvalue(), content_type="image/png")},
+                format="multipart",
+            )
+            self.assertEqual(result.status_code, status.HTTP_200_OK, result.data)
+            self.venue_a.refresh_from_db()
+            with self.venue_a.logo.open("rb") as stored, Image.open(stored) as image:
+                self.assertEqual(image.getpixel((0, 0)), (32, 60, 80, 80))
+                self.assertNotIn("Comment", image.info)
 
     def test_public_list_only_returns_active_venues_and_supports_city_filter(self):
         response = self.client.get("/api/venues/?city=Kabul")
