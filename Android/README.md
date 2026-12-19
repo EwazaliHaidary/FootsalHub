@@ -8,6 +8,22 @@
 
 APK امضاشدهٔ آزمایشی به Android 8 یا بالاتر و Android System WebView به‌روز نیاز دارد. اگر نسخهٔ WebView پایین‌تر از ۸۰ باشد و سیستم آن را گزارش کند، برنامه به‌جای صفحهٔ خالی، راهنمای به‌روزرسانی نشان می‌دهد. آپدیت WebView یا Chrome از فروشگاه رسمی دستگاه، اطلاعات فوتسال هاب را پاک نمی‌کند. از «سالون‌ها» یک سالن نمونه و زمان آزاد را انتخاب کنید و «ثبت رزرو» را بزنید. کارت PNG بدون انتخاب پوشه در `Pictures/FootsalHub` ذخیره می‌شود و در گالری یا Files قابل دیدن است. Android 10 و بالاتر برای این کار مجوز عمومی حافظه نمی‌خواهد. در Android 8 و 9، بار اول اجازهٔ ذخیره‌سازی لازم است؛ اگر اجازه ندهید فایلی ذخیره نمی‌شود.
 
+### بررسی دوام دادهٔ نمونه در اندروید
+
+این آزمون فقط برای **شبیه‌ساز نو و خالی** است؛ روی گوشی یا نمونه‌ای که معلومات شخصی دارد اجرا نکنید. همان کلید آزمایشی Demo را برای بستۀ تست استفاده کنید.
+
+```bash
+bash Android/build.sh --demo
+bash Android/build-demo-checks.sh
+adb -s emulator-5554 install Android/build/FootsalHub-demo.apk
+adb -s emulator-5554 install Android/build/FootsalHub-demo-checks.apk
+adb -s emulator-5554 shell am instrument -r -w -e phase write af.footsalhub.offlinedemo.checks/af.footsalhub.app.DemoStateInstrumentation
+adb -s emulator-5554 shell am force-stop af.footsalhub.offlinedemo
+adb -s emulator-5554 shell am instrument -r -w -e phase read af.footsalhub.offlinedemo.checks/af.footsalhub.app.DemoStateInstrumentation
+```
+
+شمارهٔ شبیه‌ساز را با `adb devices` بررسی کنید. مرحلۀ اول باید `FH_DEMO_STATE_PASS_write` و مرحلۀ دوم `FH_DEMO_STATE_PASS_read` بدهد. تست نوشتن، رد نسخۀ کهنه، خواندن دوباره در یک پروسۀ تازه و درست‌بودن رسید/مصرف نمونه را بررسی می‌کند؛ جای تست رابط WebView، ذخیرۀ عکس یا اتصال واقعی به سرور را نمی‌گیرد.
+
 ## ساخت APK
 
 در تب **Actions**، مرحلهٔ **Android / APK builds** هر دو نوع Demo و Connect را با کلید موقت می‌سازد و امضا، شناسه و حداقل نسخهٔ اندروید را بررسی می‌کند. این فایل‌ها منتشر نمی‌شوند و این مرحله جای تست نصب، کیبورد و ذخیرهٔ عکس روی گوشی را نمی‌گیرد.

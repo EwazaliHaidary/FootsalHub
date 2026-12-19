@@ -101,6 +101,7 @@ jobs:
           bash Android/test-webview.sh
           bash Android/test-venue-image.sh
           bash Android/build.sh --demo
+          bash Android/build-demo-checks.sh
           bash Android/build.sh --connect
           tools="$ANDROID_HOME/build-tools/35.0.0"
           for variant in demo connect; do

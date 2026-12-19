@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="af.footsalhub.offlinedemo.checks">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="FootsalHub Offline Demo Checks"/>
+  <instrumentation android:name="af.footsalhub.app.DemoStateInstrumentation" android:targetPackage="af.footsalhub.offlinedemo"/>
+</manifest>
