@@ -269,6 +269,9 @@ class CourtScheduleException(models.Model):
 
 class VenueAnnouncement(models.Model):
     venue = models.ForeignKey(Venue, on_delete=models.CASCADE, related_name="announcements")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, editable=False)
+    creation_request_id = models.UUIDField(null=True, blank=True, editable=False)
+    creation_digest = models.CharField(max_length=64, blank=True, default="", editable=False)
     title = models.CharField(max_length=120)
     body = models.TextField(max_length=1200)
     starts_on = models.DateField()
@@ -278,6 +281,7 @@ class VenueAnnouncement(models.Model):
     class Meta:
         ordering = ["-starts_on", "-pk"]
         constraints = [
+            models.UniqueConstraint(fields=["venue", "created_by", "creation_request_id"], name="one_announcement_creation"),
             models.CheckConstraint(
                 condition=models.Q(ends_on__gte=models.F("starts_on")),
                 name="venue_announcement_valid_dates",

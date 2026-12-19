@@ -187,7 +187,7 @@ docker compose exec -T -e POSTGRES_DB="$restoreDb" web python manage.py migrate 
 
 From the manager dashboard, choose **اعلامیه‌ها** and select an authorized venue. Create a draft, set the start and last display day, and select the publish checkbox to show it on that venue's public page. Dates are inclusive and follow Kabul time. Clear the checkbox to hide an announcement immediately. Owners and managers may edit only their own venues' announcements. The published text is displayed on the website; it does not send email or SMS.
 
-Existing installations must run the new migration (`docker compose exec web python manage.py migrate`) before testing the announcements page.
+Run the database migrations before using the updated dashboard (`docker compose exec web python manage.py migrate` after starting the services), and update the Django API and the web/Android Connect client together. If the response to a **new** announcement is interrupted, retry the same request from the open form: the server keeps only one announcement. Nothing is sent automatically on reconnect. After leaving or reloading the form, check the venue’s announcement list before creating it again.
 
 ### تخفیف زمین
 

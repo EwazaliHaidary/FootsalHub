@@ -1,7 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone as utc
+from threading import Barrier
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.db import close_old_connections, connections
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -87,3 +90,63 @@ class AnnouncementAPITests(TestCase):
         VenueMembership.objects.filter(venue=self.venue, user=self.manager).update(is_active=False)
         self.client.force_authenticate(self.manager)
         self.assertEqual(self.client.get(self.managed()).status_code, 403)
+
+    def test_retry_returns_same_announcement_and_does_not_republish_after_edit(self):
+        self.client.force_authenticate(self.manager)
+        request_id = "5b56c889-9051-413d-842a-b341c609ccb7"
+        fields = {**self.fields, "request_id": request_id, "is_published": True}
+        first = self.client.post(self.managed(), fields, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertNotIn("request_id", first.data)
+        repeated = self.client.post(self.managed(), fields, format="json")
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(first.data, repeated.data)
+        item = first.data["id"]
+        self.assertEqual(self.client.patch(self.detail(item), {"is_published": False}, format="json").status_code, 200)
+        replay = self.client.post(self.managed(), fields, format="json")
+        self.assertEqual(replay.data["id"], item)
+        self.assertFalse(replay.data["is_published"])
+        self.assertEqual(self.client.post(self.managed(), {**fields, "title": "Changed"}, format="json").status_code, 409)
+        self.assertEqual(VenueAnnouncement.objects.filter(venue=self.venue).count(), 1)
+        self.assertEqual(ManagementAudit.objects.filter(venue=self.venue, action="announcement_create").count(), 1)
+        self.client.force_authenticate(self.other_manager)
+        self.assertEqual(self.client.post(self.managed(), fields, format="json").status_code, 403)
+        self.assertEqual(self.client.post(self.managed(self.other), fields, format="json").status_code, 201)
+
+    def test_invalid_request_id_does_not_create_announcement(self):
+        self.client.force_authenticate(self.manager)
+        response = self.client.post(self.managed(), {**self.fields, "request_id": "invalid"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("request_id", response.data["error"]["fields"])
+        self.assertFalse(VenueAnnouncement.objects.exists())
+
+
+class AnnouncementRetryRaceTests(TransactionTestCase):
+    def test_simultaneous_create_replays_one_announcement_and_one_audit(self):
+        venue = Venue.objects.create(name="Retry Fixture", slug="retry-fixture", city="Kabul")
+        manager = User.objects.create(username="retry-manager")
+        VenueMembership.objects.create(venue=venue, user=manager, role=VenueMembership.Role.MANAGER)
+        payload = {"title": "Fixture", "body": "Local only", "starts_on": "2030-03-21",
+                   "ends_on": "2030-03-22", "is_published": True,
+                   "request_id": "a11abec6-e56a-4bcc-9431-112096de2104"}
+        url = reverse("manage-announcements", kwargs={"venue_id": venue.id})
+        barrier = Barrier(2)
+
+        def send():
+            close_old_connections()
+            try:
+                api = APIClient()
+                api.force_authenticate(manager)
+                barrier.wait(timeout=8)
+                response = api.post(url, payload, format="json")
+                return response.status_code, response.data
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            pending = [workers.submit(send) for _ in range(2)]
+            responses = [call.result(timeout=20) for call in pending]
+        self.assertEqual(sorted(code for code, _ in responses), [200, 201], responses)
+        self.assertEqual(responses[0][1], responses[1][1])
+        self.assertEqual(VenueAnnouncement.objects.filter(venue=venue).count(), 1)
+        self.assertEqual(ManagementAudit.objects.filter(venue=venue, action="announcement_create").count(), 1)

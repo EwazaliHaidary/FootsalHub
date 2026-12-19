@@ -49,7 +49,7 @@ test("public announcements render message body as text only", async () => {
 
 test("an interrupted publication keeps the draft and never resends on reconnect", async () => {
   announcementService.managedList.mockResolvedValue({ results: [] });
-  announcementService.save.mockRejectedValue(new Error("Offline"));
+  announcementService.save.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce({ id: 10 });
   mount(<AnnouncementsPage />);
   await screen.findByText("هنوز اعلامیه‌ای نیست.");
   fireEvent.change(screen.getByLabelText("عنوان"), { target: { value: "پیام نمونه" } });
@@ -65,6 +65,13 @@ test("an interrupted publication keeps the draft and never resends on reconnect"
   fireEvent.click(screen.getByRole("button", { name: "تلاش دوباره" }));
   await waitFor(() => expect(announcementService.managedList).toHaveBeenCalledTimes(3));
   expect(announcementService.save).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("عنوان")).toBeDisabled();
+  const first = announcementService.save.mock.calls[0];
+  expect(first[2].request_id).toMatch(/^[0-9a-f-]{36}$/);
+  fireEvent.click(screen.getByRole("button", { name: "ارسال دوبارهٔ همین اعلامیه" }));
+  expect(await screen.findByText("اعلامیه ذخیره شد.")).toBeVisible();
+  expect(announcementService.save.mock.calls).toEqual([first, first]);
+  expect(screen.getByLabelText("عنوان")).toBeEnabled();
 });
 
 test("a failed public announcement request is not presented as an empty list", async () => {
