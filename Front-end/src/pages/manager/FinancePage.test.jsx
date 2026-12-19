@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -7,7 +7,7 @@ import { managementService } from "../../services/managementService";
 import { FinancePage } from "./RecordsPages";
 
 const flags = vi.hoisted(() => ({ financeView: false }));
-afterEach(() => { cleanup(); flags.financeView = false; });
+afterEach(() => { cleanup(); onlineManager.setOnline(true); flags.financeView = false; });
 
 vi.mock("./useVenueScope", () => ({
   useVenueScope: () => ({
@@ -77,4 +77,28 @@ test("booking-linked collections show the right court and Kabul time, separate f
   fireEvent.click(form.getByRole("button", { name: "ثبت پرداخت" }));
   expect(await screen.findByText("پرداخت ثبت شد.")).toBeVisible();
   expect(managementService.recordPayment).toHaveBeenLastCalledWith(12, expect.objectContaining({ booking_id: "94", amount: "250" }));
+});
+
+test("offline finance reads report independent failures and retry instead of showing empty records", async () => {
+  flags.financeView = true;
+  onlineManager.setOnline(false);
+  bookingService.managed.mockRejectedValueOnce(new Error("offline"));
+  managementService.payments.mockRejectedValueOnce(new Error("offline"));
+  managementService.expenses.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ results: [
+    { id: 4, title: "مصرف آزمایشی برق", category: "برق", expense_date: "2026-12-20", amount: "350" },
+  ] });
+  const client = new QueryClient();
+  render(<QueryClientProvider client={client}><FinancePage /></QueryClientProvider>);
+  expect(await screen.findByText("فهرست رزروها دریافت نشد.")).toBeVisible();
+  expect(await screen.findByText("فهرست پرداخت‌ها دریافت نشد.")).toBeVisible();
+  expect(await screen.findByText("فهرست هزینه‌ها دریافت نشد.")).toBeVisible();
+  expect(screen.queryByText("هزینه‌ای ثبت نشده است.")).not.toBeInTheDocument();
+  expect(await screen.findByText("بازپرداختی ثبت نشده است.")).toBeVisible();
+  const form = within(screen.getByRole("heading", { name: "ثبت پرداخت رزرو" }).closest("form"));
+  expect(form.getByRole("button", { name: "ثبت پرداخت" })).toBeDisabled();
+  const reads = managementService.payments.mock.calls.length;
+  fireEvent.click(screen.getByRole("button", { name: "بارگیری دوبارهٔ هزینه‌ها" }));
+  expect(await screen.findByText("مصرف آزمایشی برق")).toBeVisible();
+  expect(screen.queryByText("فهرست هزینه‌ها دریافت نشد.")).not.toBeInTheDocument();
+  expect(managementService.payments).toHaveBeenCalledTimes(reads);
 });
