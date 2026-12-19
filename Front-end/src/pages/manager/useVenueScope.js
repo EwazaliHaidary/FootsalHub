@@ -1,9 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { venueService } from "../../services/venueService";
+import { useManagedVenues } from "../../hooks/useManagedVenues";
 
 export function useVenueScope() {
-  const venues = useQuery({ queryKey: ["managed-venues"], queryFn: venueService.managed });
+  const venues = useManagedVenues();
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem("futsalhub-venue") || "");
   const venue = venues.data?.find((item) => String(item.id) === String(selectedId)) || venues.data?.[0];
   const select = (id) => {

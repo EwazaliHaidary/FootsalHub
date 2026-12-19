@@ -12,13 +12,12 @@ import {
   Wallet,
 } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
 import LogoutButton from "../components/auth/LogoutButton";
 import { BrandMark } from "../components/ui";
-import { venueService } from "../services/venueService";
+import { useManagedVenues } from "../hooks/useManagedVenues";
 import { androidClient } from "../mobile/platform";
 import { ThemeButton } from "../mobile/theme";
 import "./androidManager.css";
@@ -54,12 +53,25 @@ function navigationTitle(area, pathname) {
 
 export default function DashboardLayout({ area = "manager" }) {
   const { user } = useAuth();
-  const venuesQuery = useQuery({ queryKey: ["managed-venues"], queryFn: venueService.managed, enabled: area === "manager" });
+  const venuesQuery = useManagedVenues(area === "manager");
+  const scopeStatus = venuesQuery.error?.response?.status;
+  const refused = scopeStatus === 401 || scopeStatus === 403;
+  const managerBlocked = area === "manager" && (venuesQuery.data === undefined || refused);
   const location = useLocation();
-  const links = area === "admin" ? adminLinks : managerLinks.filter(([, , , capability]) => capability === "view" || venuesQuery.data?.some((venue) => capability === "payment" ? (venue.access?.payment || venue.access?.finance_view) : venue.access?.[capability]));
+  const links = area === "admin" ? adminLinks : managerLinks.filter(([, , , capability]) => capability === "view" || (!managerBlocked && venuesQuery.data?.some((venue) => capability === "payment" ? (venue.access?.payment || venue.access?.finance_view) : venue.access?.[capability])));
   const [menuOpen, setMenuOpen] = useState(false);
   const title = navigationTitle(area, location.pathname);
   const initials = user?.username?.slice(0, 2).toUpperCase() || "FH";
+
+  const dashboard = managerBlocked ? (
+    venuesQuery.isError ? <section className="dashboard-card">
+      <p role="alert" className="form-error">{refused
+        ? "دسترسی به فهرست سالن‌های مدیریتی تأیید نشد."
+        : "فهرست سالن‌های مدیریتی بارگیری نشد. اتصال اینترنت را بررسی کن."}</p>
+      <button type="button" className="button button-outline" disabled={venuesQuery.isFetching}
+        onClick={() => void venuesQuery.refetch()}>دریافت دوبارهٔ سالن‌ها</button>
+    </section> : <p role="status" className="loading-copy">در حال دریافت سالن‌های مدیریتی…</p>
+  ) : <Outlet />;
 
   if (androidClient && area === "manager") {
     return (
@@ -83,7 +95,7 @@ export default function DashboardLayout({ area = "manager" }) {
               </NavLink>
             ))}
           </nav>
-          <main className="dashboard-page"><Outlet /></main>
+          <main className="dashboard-page">{dashboard}</main>
         </section>
       </div>
     );
@@ -133,7 +145,7 @@ export default function DashboardLayout({ area = "manager" }) {
           </NavLink></div>
         </header>
         <div className="dashboard-page">
-          <Outlet />
+          {dashboard}
         </div>
       </section>
 

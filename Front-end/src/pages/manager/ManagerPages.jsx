@@ -17,6 +17,7 @@ import { EmptyState, MetricCard, Modal, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { hasQuote, isBookableSlot, quotedPriceLabel, sameSlotQuote } from "../../utils/slotQuote";
 import { bookingService } from "../../services/bookingService";
+import { useManagedVenues } from "../../hooks/useManagedVenues";
 import { venueService } from "../../services/venueService";
 import { SolarDateInput } from "./Scope";
 import { solarLabel } from "../../utils/solarDate";
@@ -57,13 +58,6 @@ const today = () => {
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${values.year}-${values.month}-${values.day}`;
 };
-
-function useManagedVenues() {
-  return useQuery({
-    queryKey: ["managed-venues"],
-    queryFn: venueService.managed,
-  });
-}
 
 function selectVenue(venues, selectedVenueId) {
   return (
