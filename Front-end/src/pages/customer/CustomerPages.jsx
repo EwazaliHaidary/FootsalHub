@@ -28,7 +28,7 @@ const formatDateTime = (value) => dateTime.format(new Date(value));
 
 const canCancel = (booking) => ["pending", "confirmed"].includes(booking.status) && new Date(booking.start_at) > new Date();
 
-function BookingRows({ bookings, onCancel, cancellingId, page, upcoming = false }) {
+function BookingRows({ bookings, page, upcoming = false }) {
   if (!bookings.length) {
     return (
       <EmptyState
@@ -66,17 +66,10 @@ function BookingRows({ bookings, onCancel, cancellingId, page, upcoming = false 
               </td>
               <td role="cell">
                 <div className="row-actions">
-                  <Link to={`/account/bookings/${booking.id}`} state={page ? { historyPage: page } : undefined}>جزئیات</Link>
+                  <Link to={`/account/bookings/${booking.id}`} state={page ? { historyPage: page } : undefined}>
+                    {canCancel(booking) ? "جزئیات و لغو" : "جزئیات"}
+                  </Link>
                   <SaveReservationImage booking={booking} />
-                  {canCancel(booking) && (
-                    <button
-                      className="danger"
-                      disabled={cancellingId === booking.id}
-                      onClick={() => onCancel(booking)}
-                    >
-                      {cancellingId === booking.id ? "در حال لغو…" : "لغو"}
-                    </button>
-                  )}
                 </div>
               </td>
             </tr>
@@ -109,10 +102,6 @@ function useCancellation(userId) {
     onSuccess: () => client.invalidateQueries({ queryKey: myBookingKey(userId) }),
   });
 }
-function confirmCancellation(cancel, booking) {
-  if (window.confirm(`رزرو شما در ${booking.venue_name} لغو شود؟`)) cancel.mutate(booking.id);
-}
-
 export function CustomerDashboard() {
   const { user } = useAuth();
   const { data, isLoading, isError, refetch } = useQuery({
@@ -120,7 +109,6 @@ export function CustomerDashboard() {
     queryFn: bookingService.summary,
     ...bookingReadOptions,
   });
-  const cancel = useCancellation(user.id);
   const metrics = [
     ["آینده", data?.upcoming_count, "رزروهای آینده", "emerald"],
     ["در انتظار", data?.pending, "در انتظار سالن", "amber"],
@@ -160,7 +148,6 @@ export function CustomerDashboard() {
               />
             ))}
           </div>
-          {cancel.isError && <p className="form-error" role="alert">{cancellationError(cancel.error)}</p>}
           <section className="dashboard-card recent-table">
             <div className="card-heading">
               <div>
@@ -172,8 +159,6 @@ export function CustomerDashboard() {
             <BookingRows
               bookings={data.upcoming}
               upcoming
-              onCancel={(booking) => confirmCancellation(cancel, booking)}
-              cancellingId={cancel.isPending ? cancel.variables : null}
             />
           </section>
         </>
@@ -192,7 +177,6 @@ export function MyBookingsPage() {
     queryFn: () => bookingService.mine(page),
     ...bookingReadOptions,
   });
-  const cancel = useCancellation(user.id);
   const badPage = error?.response?.status === 404 && page > 1;
 
   return (
@@ -205,7 +189,6 @@ export function MyBookingsPage() {
         <Link className="button button-primary" to="/venues">پیدا کردن زمین</Link>
       </div>
       <section className="dashboard-card">
-        {cancel.isError && <p className="form-error" role="alert">{cancellationError(cancel.error)}</p>}
         {isLoading ? (
           <p className="loading-copy" role="status">در حال بارگذاری رزروها…</p>
         ) : isError ? (
@@ -218,8 +201,7 @@ export function MyBookingsPage() {
         ) : (
           <>
             <p aria-live="polite" className="history-count">{digits.format(data.count)} رزرو</p>
-            <BookingRows bookings={data.results} page={page} onCancel={(booking) => confirmCancellation(cancel, booking)}
-              cancellingId={cancel.isPending ? cancel.variables : null} />
+            <BookingRows bookings={data.results} page={page} />
             {(data.previous || data.next) && <nav className="history-pagination" aria-label="صفحه‌های رزروها">
               {data.previous ? <Link className="button button-outline" rel="prev" to={historyPath(page - 1)}>قبلی</Link> : <span />}
               <span>صفحهٔ {digits.format(page)}</span>

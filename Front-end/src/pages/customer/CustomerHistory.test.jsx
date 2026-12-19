@@ -47,7 +47,7 @@ test("opens page two, displays the total, and returns there from the receipt", a
   expect(screen.getByText("۲۳ رزرو")).toBeInTheDocument();
   expect(screen.queryByText("سالون صفحه اول")).not.toBeInTheDocument();
   expect(bookingService.mine.mock.calls).toEqual([[1], [2]]);
-  fireEvent.click(screen.getByRole("link", { name: "جزئیات" }));
+  fireEvent.click(screen.getByRole("link", { name: "جزئیات و لغو" }));
   await screen.findByRole("heading", { name: "کارت رزرو فوتسال" });
   fireEvent.click(screen.getByRole("link", { name: "بازگشت به رزروها" }));
   expect(await screen.findByText("صفحهٔ ۲")).toBeInTheDocument();
@@ -86,19 +86,28 @@ test.each([
   if (action === "mine") expect(bookingService.mine.mock.calls).toEqual([[2], [2]]);
 });
 
-test("a cancellation that fails offline is not submitted again on reconnect", async () => {
-  vi.spyOn(window, "confirm").mockReturnValue(true);
-  bookingService.setStatus.mockRejectedValue(new Error("Network unavailable"));
-  open("/account/bookings");
-  await screen.findByText("سالون صفحه اول");
-  onlineManager.setOnline(false);
-  fireEvent.click(screen.getByRole("button", { name: "لغو" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("پیش از تلاش دوباره");
-  expect(bookingService.setStatus.mock.calls).toEqual([[23, "cancelled"]]);
-  await act(async () => { onlineManager.setOnline(true); });
-  await waitFor(() => expect(bookingService.mine).toHaveBeenCalledTimes(2));
-  expect(bookingService.setStatus).toHaveBeenCalledTimes(1);
-});
+test.each(["/account", "/account/bookings?page=2"])(
+  "reviewing a cancellation from %s does not submit it or queue a retry",
+  async (path) => {
+    bookingService.summary.mockResolvedValue({ total: 1, upcoming_count: 1, pending: 0, confirmed: 1, upcoming: [two] });
+    bookingService.setStatus.mockRejectedValue(new Error("Network unavailable"));
+    open(path);
+    expect(screen.queryByRole("button", { name: "لغو" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("link", { name: "جزئیات و لغو" }));
+    expect(bookingService.setStatus).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "لغو این رزرو" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/سالون صفحه دوم/)).toHaveTextContent("FH-1");
+    expect(bookingService.setStatus).not.toHaveBeenCalled();
+    onlineManager.setOnline(false);
+    fireEvent.click(dialog.getByRole("button", { name: "تأیید لغو" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("پیش از تلاش دوباره");
+    expect(bookingService.setStatus.mock.calls).toEqual([[1, "cancelled"]]);
+    await act(async () => { onlineManager.setOnline(true); });
+    await waitFor(() => expect(bookingService.detail).toHaveBeenCalledTimes(2));
+    expect(bookingService.setStatus).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("details reviews the exact booking before submitting one cancellation", async () => {
   let finish;
