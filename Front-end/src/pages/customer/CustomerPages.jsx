@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Settings2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { ReservationCard, SaveReservationImage } from "../../components/ReservationCard";
-import { EmptyState, MetricCard, StatusPill } from "../../components/ui";
+import { EmptyState, MetricCard, Modal, StatusPill } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { authService } from "../../services/authService";
 import { bookingService } from "../../services/bookingService";
@@ -25,6 +25,8 @@ const dateTime = new Intl.DateTimeFormat("fa-AF", {
     minute: "2-digit",
   });
 const formatDateTime = (value) => dateTime.format(new Date(value));
+
+const canCancel = (booking) => ["pending", "confirmed"].includes(booking.status) && new Date(booking.start_at) > new Date();
 
 function BookingRows({ bookings, onCancel, cancellingId, page, upcoming = false }) {
   if (!bookings.length) {
@@ -66,7 +68,7 @@ function BookingRows({ bookings, onCancel, cancellingId, page, upcoming = false 
                 <div className="row-actions">
                   <Link to={`/account/bookings/${booking.id}`} state={page ? { historyPage: page } : undefined}>جزئیات</Link>
                   <SaveReservationImage booking={booking} />
-                  {["pending", "confirmed"].includes(booking.status) && new Date(booking.start_at) > new Date() && (
+                  {canCancel(booking) && (
                     <button
                       className="danger"
                       disabled={cancellingId === booking.id}
@@ -230,6 +232,49 @@ export function MyBookingsPage() {
   );
 }
 
+function DetailCancellation({ item, userId, checking, recheck }) {
+  const cancel = useCancellation(userId);
+  const [review, setReview] = useState(false);
+  const locked = useRef(false);
+  const unknown = cancel.isError && !cancel.error.response;
+  const allowed = canCancel(item);
+  const close = () => {
+    if (locked.current) return;
+    setReview(false);
+    if (unknown) void recheck();
+  };
+  const submit = () => {
+    if (locked.current || checking || unknown || !canCancel(item)) return;
+    locked.current = true;
+    cancel.mutate(item.id, {
+      onSuccess: () => setReview(false),
+      onSettled: () => { locked.current = false; },
+    });
+  };
+
+  return <>
+    {cancel.isSuccess && <p role="status">رزرو لغو شد.</p>}
+    {allowed && !cancel.isSuccess && <button type="button" className="button button-outline" disabled={checking || cancel.isPending}
+      onClick={() => { cancel.reset(); setReview(true); }}>لغو این رزرو</button>}
+    {review && <Modal title="تأیید لغو رزرو" onClose={close}>
+      <div className="modal-form" onKeyDown={(event) => { if (event.key === "Escape") close(); }}>
+        <p><bdi>{item.reference}</bdi> · {item.venue_name} · {item.court_name}</p>
+        <p>آغاز بازی به وقت کابل: {formatDateTime(item.start_at)}</p>
+        <p className="muted">لغو رزرو به معنای بازپرداخت خودکار نیست.</p>
+        {cancel.isError && <p className="form-error" role="alert">{cancellationError(cancel.error)}</p>}
+        <div className="dashboard-actions">
+          <button type="button" className="button button-outline" disabled={cancel.isPending} onClick={close}>
+            {unknown ? "بستن و بررسی وضعیت" : "انصراف"}
+          </button>
+          <button type="button" className="button button-dark" disabled={cancel.isPending || checking || unknown || !allowed} onClick={submit}>
+            {cancel.isPending ? "در حال لغو…" : "تأیید لغو"}
+          </button>
+        </div>
+      </div>
+    </Modal>}
+  </>;
+}
+
 export function BookingDetailsPage() {
   const { id } = useParams();
   const { state } = useLocation();
@@ -266,6 +311,7 @@ export function BookingDetailsPage() {
       </Link>
       <ReservationCard booking={item} />
       {item.notes && <p className="muted">یادداشت: {item.notes}</p>}
+      <DetailCancellation key={`${user?.id}:${item.id}`} item={item} userId={user?.id} checking={booking.isFetching} recheck={booking.refetch} />
     </div>
   );
 }

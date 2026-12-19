@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { bookingService } from "../../services/bookingService";
@@ -99,3 +99,52 @@ test("a cancellation that fails offline is not submitted again on reconnect", as
   await waitFor(() => expect(bookingService.mine).toHaveBeenCalledTimes(2));
   expect(bookingService.setStatus).toHaveBeenCalledTimes(1);
 });
+
+test("details reviews the exact booking before submitting one cancellation", async () => {
+  let finish;
+  bookingService.detail.mockResolvedValueOnce(two).mockResolvedValue({ ...two, status: "cancelled" });
+  bookingService.setStatus.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  open("/account/bookings/1");
+  fireEvent.click(await screen.findByRole("button", { name: "لغو این رزرو" }));
+  let dialog = within(screen.getByRole("dialog", { name: "تأیید لغو رزرو" }));
+  expect(dialog.getByText(/سالون صفحه دوم/)).toHaveTextContent("FH-1");
+  expect(dialog.getByText(/به وقت کابل/)).toBeVisible();
+  expect(dialog.getByText(/بازپرداخت خودکار نیست/)).toBeVisible();
+  fireEvent.click(dialog.getByRole("button", { name: "انصراف" }));
+  expect(bookingService.setStatus).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "لغو این رزرو" }));
+  dialog = within(screen.getByRole("dialog"));
+  const confirm = dialog.getByRole("button", { name: "تأیید لغو" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(bookingService.setStatus.mock.calls).toEqual([[1, "cancelled"]]));
+  await act(async () => finish({ ...two, status: "cancelled" }));
+  expect(await screen.findByText("رزرو لغو شد.")).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "لغو این رزرو" })).not.toBeInTheDocument();
+});
+
+test("when the reply is lost, details checks the booking before offering another cancellation", async () => {
+  bookingService.detail.mockResolvedValueOnce(two).mockResolvedValue({ ...two, status: "cancelled" });
+  bookingService.setStatus.mockRejectedValueOnce(new Error("response lost"));
+  open("/account/bookings/1");
+  fireEvent.click(await screen.findByRole("button", { name: "لغو این رزرو" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "تأیید لغو" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("پیش از تلاش دوباره");
+  expect(dialog.getByRole("button", { name: "تأیید لغو" })).toBeDisabled();
+  fireEvent.click(dialog.getByRole("button", { name: "بستن و بررسی وضعیت" }));
+  await waitFor(() => expect(bookingService.detail).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "لغو این رزرو" })).not.toBeInTheDocument());
+  expect(bookingService.setStatus).toHaveBeenCalledTimes(1);
+});
+
+test.each([{ status: "cancelled" }, { start_at: "2020-01-01T12:00:00Z" }])(
+  "details does not offer cancellation for historical or already cancelled bookings (%o)", async (state) => {
+    bookingService.detail.mockResolvedValue({ ...two, ...state });
+    open("/account/bookings/1");
+    await screen.findByRole("heading", { name: "کارت رزرو فوتسال" });
+    expect(screen.queryByRole("button", { name: "لغو این رزرو" })).not.toBeInTheDocument();
+  },
+);
